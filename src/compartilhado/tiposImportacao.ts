@@ -106,6 +106,8 @@ export interface ItemConfirmacaoImportacao {
   acao: AcaoConciliacao;
   lancamentoConciliadoId: string | null;
   contaDestinoTransferenciaId: string | null;
+  cartaoPagamentoFaturaId?: string | null;
+  mesFaturaPagamento?: string | null;
   salvarRegraCategoria?: boolean;
   criarParcelasFuturas?: boolean;
 }

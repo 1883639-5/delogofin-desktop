@@ -75,6 +75,19 @@ const api: DelogoFinAPI = {
   definirLimiteCategoria: (categoriaId, limiteMensal) =>
     invocar('delogofin:definirLimiteCategoria', categoriaId, limiteMensal),
 
+  obterPainelContracheque: (competencia) =>
+    invocar('delogofin:obterPainelContracheque', competencia),
+  analisarContrachequePdf: (entrada) =>
+    invocar('delogofin:analisarContrachequePdf', entrada),
+  confirmarContracheque: (entrada) =>
+    invocar('delogofin:confirmarContracheque', entrada),
+  excluirContracheque: (id) => invocar('delogofin:excluirContracheque', id),
+  criarConsignado: (dados) => invocar('delogofin:criarConsignado', dados),
+  editarConsignado: (dados) => invocar('delogofin:editarConsignado', dados),
+  quitarOuAmortizarConsignado: (dados) =>
+    invocar('delogofin:quitarOuAmortizarConsignado', dados),
+  excluirConsignado: (id) => invocar('delogofin:excluirConsignado', id),
+
   obterConfig: () => invocar('delogofin:obterConfig'),
   atualizarConfig: (dados) => invocar('delogofin:atualizarConfig', dados),
   obterStatusIa: () => invocar('delogofin:obterStatusIa'),

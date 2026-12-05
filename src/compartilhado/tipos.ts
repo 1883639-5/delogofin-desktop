@@ -74,6 +74,7 @@ export interface Fatura {
 
 export interface Categoria {
   id: string;
+  parentId?: string | null;
   nome: string;
   tipo: TipoCategoria;
   icone: string;

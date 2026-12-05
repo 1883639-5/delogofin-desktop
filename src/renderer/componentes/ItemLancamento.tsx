@@ -1,7 +1,8 @@
 import type { Categoria, LancamentoEnriquecido } from '@/compartilhado/tipos';
 import { formatarDataCurtaBR } from '@/dominio/datas';
 import { formatarMoeda } from '@/dominio/dinheiro';
-import { IconCheck, IconEdit, IconTrash } from './Icones';
+import { IconCheck, IconEdit, IconTrash, IconeCategoria } from './Icones';
+import { OpcoesCategoriaSelect } from './OpcoesCategoriaSelect';
 
 interface ItemLancamentoProps {
   item: LancamentoEnriquecido;
@@ -69,7 +70,11 @@ export function ItemLancamento({
   return (
     <div className="lanc-row">
       <div className="lanc-cat-dot" style={{ background: corDot }}>
-        {sigla}
+        {item.tipo !== 'transferencia' && item.tipo !== 'pagamento_fatura' && item.tipo !== 'estorno' && item.categoriaIcone ? (
+          <IconeCategoria nome={item.categoriaIcone} size={15} />
+        ) : (
+          sigla
+        )}
       </div>
 
       <div className="lanc-desc-col">
@@ -106,11 +111,7 @@ export function ItemLancamento({
             onChange={(e) => onTrocarCategoria(item.id, e.target.value || null)}
           >
             <option value="">Sem categoria</option>
-            {categoriasCompativeis.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
+            <OpcoesCategoriaSelect categorias={categoriasCompativeis} />
           </select>
         )}
 

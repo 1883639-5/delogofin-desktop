@@ -7,10 +7,14 @@ directories:
 files:
   - dist/**/*
   - dist-electron/**/*
+  - build/icon.ico
+  - build/icon.png
   - package.json
 asarUnpack:
   - "**/node_modules/better-sqlite3/**/*"
+  - "build/icon.ico"
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch:

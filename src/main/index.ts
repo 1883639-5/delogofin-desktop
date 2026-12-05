@@ -1,9 +1,25 @@
 import { app, BrowserWindow, safeStorage, shell } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { StatusSyncInfo } from '@/compartilhado/tipos';
 import type { ProvedorCriptografia } from '@/main/seguranca/cofre';
 import { ServicosDelogoFin } from '@/main/servicos';
 import { registrarHandlersIpc } from '@/main/ipc';
+
+// Identificador único no Windows para fixar corretamente na Barra de Tarefas com o ícone oficial
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.delogofin.desktop');
+}
+
+function resolverCaminhoIcone(): string | undefined {
+  const candidatos = [
+    path.join(process.resourcesPath ?? '', 'app.asar.unpacked', 'build', 'icon.ico'),
+    path.join(__dirname, '../../build/icon.ico'),
+    path.join(__dirname, '../../dist/icon.ico'),
+    path.join(__dirname, '../../build/icon.png'),
+  ];
+  return candidatos.find((p) => fs.existsSync(p));
+}
 
 let janelaPrincipal: BrowserWindow | null = null;
 let servicos: ServicosDelogoFin | null = null;
@@ -22,12 +38,14 @@ function enviarStatusSyncParaJanela(status: StatusSyncInfo): void {
 }
 
 function criarJanela(): void {
+  const icone = resolverCaminhoIcone();
   janelaPrincipal = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 980,
     minHeight: 640,
     title: 'DelogoFin',
+    icon: icone,
     backgroundColor: '#EEF0EC',
     autoHideMenuBar: true,
     webPreferences: {

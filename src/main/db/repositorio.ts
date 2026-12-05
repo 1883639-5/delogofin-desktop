@@ -47,6 +47,10 @@ import {
   verificarBloqueioExclusaoCartao,
   verificarBloqueioExclusaoConta,
 } from '@/dominio/exclusao';
+import {
+  formatarRotaCategoria,
+  ordenarCategoriasHierarquicamente,
+} from '@/dominio/categoriasPadrao';
 import { inicializarBanco } from './schema';
 
 export interface ProvedorRelogio {
@@ -108,6 +112,7 @@ interface FaturaRow {
 
 interface CategoriaRow {
   id: string;
+  parent_id: string | null;
   nome: string;
   tipo: Categoria['tipo'];
   icone: string;
@@ -215,6 +220,7 @@ function mapFatura(r: FaturaRow): Fatura {
 function mapCategoria(r: CategoriaRow): Categoria {
   return {
     id: r.id,
+    parentId: r.parent_id ?? null,
     nome: r.nome,
     tipo: r.tipo,
     icone: r.icone,
@@ -643,9 +649,9 @@ export class RepositorioDelogoFin {
 
   public listarCategorias(): Categoria[] {
     const rows = this.db
-      .prepare('SELECT * FROM categorias ORDER BY tipo ASC, classificacao ASC, nome COLLATE NOCASE ASC')
+      .prepare('SELECT * FROM categorias')
       .all() as CategoriaRow[];
-    return rows.map(mapCategoria);
+    return ordenarCategoriasHierarquicamente(rows.map(mapCategoria));
   }
 
   public obterCategoria(id: string): Categoria | null {
@@ -655,19 +661,51 @@ export class RepositorioDelogoFin {
     return row ? mapCategoria(row) : null;
   }
 
+  private validarParentCategoria(
+    parentId: string | null | undefined,
+    tipo: Categoria['tipo'],
+    selfId?: string
+  ): string | null {
+    if (!parentId) return null;
+    if (selfId && parentId === selfId) {
+      throw new Error('Uma categoria não pode ser subcategoria de si mesma.');
+    }
+    const pai = this.obterCategoria(parentId);
+    if (!pai) {
+      throw new Error('Categoria principal selecionada não encontrada.');
+    }
+    if (pai.parentId) {
+      throw new Error('Subcategorias devem ficar diretamente abaixo de uma categoria principal.');
+    }
+    if (pai.tipo !== tipo) {
+      throw new Error('A subcategoria deve ter o mesmo tipo (despesa ou receita) da categoria principal.');
+    }
+    if (selfId) {
+      const temFilhas = this.db
+        .prepare('SELECT 1 FROM categorias WHERE parent_id = ? LIMIT 1')
+        .get(selfId);
+      if (temFilhas) {
+        throw new Error('Esta categoria já possui subcategorias e não pode virar subcategoria de outra.');
+      }
+    }
+    return pai.id;
+  }
+
   public criarCategoria(entrada: unknown): Categoria {
     const dados = criarCategoriaSchema.parse(entrada);
     const id = crypto.randomUUID();
+    const parentId = this.validarParentCategoria(dados.parentId ?? null, dados.tipo);
     const classificacao = dados.tipo === 'receita' ? null : (dados.classificacao ?? 'ajustavel');
 
     try {
       this.db
         .prepare(
-          `INSERT INTO categorias (id, nome, tipo, icone, cor, classificacao, limite_mensal, padrao)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 0)`
+          `INSERT INTO categorias (id, parent_id, nome, tipo, icone, cor, classificacao, limite_mensal, padrao)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`
         )
         .run(
           id,
+          parentId,
           dados.nome,
           dados.tipo,
           dados.icone,
@@ -676,7 +714,7 @@ export class RepositorioDelogoFin {
           dados.limiteMensal ?? null
         );
     } catch {
-      throw new Error(`Já existe uma categoria de ${dados.tipo} chamada "${dados.nome}".`);
+      throw new Error(`Já existe uma categoria/subcategoria chamada "${dados.nome}" neste grupo.`);
     }
 
     this.marcarAlteracaoPendente();
@@ -688,28 +726,42 @@ export class RepositorioDelogoFin {
     const atual = this.obterCategoria(dados.id);
     if (!atual) throw new Error('Categoria não encontrada.');
 
+    const parentId =
+      dados.parentId === undefined
+        ? (atual.parentId ?? null)
+        : this.validarParentCategoria(dados.parentId, dados.tipo, dados.id);
     const classificacao = dados.tipo === 'receita' ? null : (dados.classificacao ?? 'ajustavel');
 
-    try {
-      this.db
-        .prepare(
-          `UPDATE categorias
-           SET nome = ?, tipo = ?, icone = ?, cor = ?, classificacao = ?, limite_mensal = ?
-           WHERE id = ?`
-        )
-        .run(
-          dados.nome,
-          dados.tipo,
-          dados.icone,
-          dados.cor,
-          classificacao,
-          dados.limiteMensal ?? null,
-          dados.id
-        );
-    } catch {
-      throw new Error(`Já existe outra categoria de ${dados.tipo} chamada "${dados.nome}".`);
-    }
+    const tx = this.db.transaction(() => {
+      try {
+        this.db
+          .prepare(
+            `UPDATE categorias
+             SET parent_id = ?, nome = ?, tipo = ?, icone = ?, cor = ?, classificacao = ?, limite_mensal = ?
+             WHERE id = ?`
+          )
+          .run(
+            parentId,
+            dados.nome,
+            dados.tipo,
+            dados.icone,
+            dados.cor,
+            classificacao,
+            dados.limiteMensal !== undefined ? dados.limiteMensal : atual.limiteMensal,
+            dados.id
+          );
+      } catch {
+        throw new Error(`Já existe outra categoria/subcategoria chamada "${dados.nome}" neste grupo.`);
+      }
 
+      if (classificacao !== atual.classificacao) {
+        this.db
+          .prepare('UPDATE lancamentos SET classificacao = ? WHERE categoria_id = ?')
+          .run(classificacao, dados.id);
+      }
+    });
+
+    tx();
     this.marcarAlteracaoPendente();
     return this.obterCategoria(dados.id)!;
   }
@@ -717,9 +769,6 @@ export class RepositorioDelogoFin {
   public excluirCategoria(id: string): void {
     const atual = this.obterCategoria(id);
     if (!atual) throw new Error('Categoria não encontrada.');
-    if (atual.padrao) {
-      throw new Error('Categorias padrão do sistema não podem ser excluídas.');
-    }
     this.db.prepare('DELETE FROM categorias WHERE id = ?').run(id);
     this.marcarAlteracaoPendente();
   }
@@ -1428,7 +1477,7 @@ export class RepositorioDelogoFin {
       return {
         ...l,
         mesAtribuido,
-        categoriaNome: cat?.nome ?? null,
+        categoriaNome: cat ? formatarRotaCategoria(cat, categoriasMap) : null,
         categoriaCor: cat?.cor ?? null,
         categoriaIcone: cat?.icone ?? null,
         contaNome: conta?.nome ?? null,

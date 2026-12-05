@@ -19,6 +19,7 @@ import { ModalPagarFatura } from '@/renderer/componentes/ModaisContas';
 import { ModalConflitoSync } from '@/renderer/componentes/ModalConflitoSync';
 import { InicioPage } from '@/renderer/paginas/InicioPage';
 import { ExtratoPage } from '@/renderer/paginas/ExtratoPage';
+import { ContrachequePage } from '@/renderer/paginas/ContrachequePage';
 import { ImportarPage } from '@/renderer/paginas/ImportarPage';
 import { ConsultorPage } from '@/renderer/paginas/ConsultorPage';
 import { EstatisticasPage } from '@/renderer/paginas/EstatisticasPage';
@@ -252,6 +253,21 @@ export function App() {
                 onEditarLancamento={setLancamentoEditando}
                 onExcluirLancamento={setLancamentoExcluindo}
                 onNovoLancamento={() => setNovoLancamentoModo('despesa')}
+              />
+            )}
+
+            {pagina === 'contracheque' && (
+              <ContrachequePage
+                mesReferencia={mesReferencia}
+                onMudarMes={setMesReferencia}
+                hoje={resumo.hoje}
+                contas={resumo.contas}
+                versaoRefresh={versaoRefresh}
+                onAtualizado={(msg) => {
+                  exibirToast(msg);
+                  void carregarTudo();
+                }}
+                onErro={(msg) => exibirToast(msg, 'erro')}
               />
             )}
 

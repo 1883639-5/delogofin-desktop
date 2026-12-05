@@ -74,9 +74,14 @@ export function anonimizarTextoFatura(textoBruto: string): ResultadoAnonimizacao
     'telefone'
   );
 
-  // 6. Linhas explícitas de titular / endereço / CEP
+  // 6. Linhas explícitas de titular / servidor / matrícula / PIS / endereço / CEP
   substituir(
-    /^(\s*(?:Titular|Cliente|Endere[cç]o|Logradouro|CEP)\s*[:-]\s*).+$/gim,
+    /\b(Matr[ií]cula|SIAPE|PIS\/PASEP|PIS|PASEP)\s*[:-]?\s*[\d.-]{4,16}\b/gi,
+    '$1 [MATRICULA-REMOVIDA]',
+    'matricula'
+  );
+  substituir(
+    /^(\s*(?:Titular|Servidor|Funcion[aá]rio|Cliente|Endere[cç]o|Logradouro|CEP)\s*[:-]\s*).+$/gim,
     '$1[DADO-PESSOAL-REMOVIDO]',
     'endereco'
   );

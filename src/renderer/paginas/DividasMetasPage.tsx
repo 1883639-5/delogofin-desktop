@@ -13,6 +13,7 @@ interface DividasMetasPageProps {
 }
 
 const TIPOS_DIVIDA: Array<{ id: TipoDivida; label: string }> = [
+  { id: 'consignado', label: 'Consignado em folha' },
   { id: 'emprestimo', label: 'Empréstimo' },
   { id: 'financiamento', label: 'Financiamento' },
   { id: 'rotativo', label: 'Rotativo cartão' },

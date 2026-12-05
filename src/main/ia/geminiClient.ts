@@ -55,6 +55,26 @@ const faturaPdfExtraidaSchema = z.object({
 
 export type FaturaPdfExtraida = z.infer<typeof faturaPdfExtraidaSchema>;
 
+const contrachequePdfExtraidoSchema = z.object({
+  competencia: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullable().optional(),
+  orgaoEmpregador: z.string().trim().max(100).nullable().optional(),
+  brutoCentavos: z.number().int().nonnegative().nullable().optional(),
+  descontosCentavos: z.number().int().nonnegative().nullable().optional(),
+  liquidoCentavos: z.number().int().nonnegative().nullable().optional(),
+  itens: z.array(
+    z.object({
+      codigo: z.string().trim().max(30).nullable().optional(),
+      descricao: z.string().trim().min(1).max(120),
+      natureza: z.enum(['provento', 'desconto_oficial', 'consignado', 'outro_desconto']),
+      valorCentavos: z.number().int().positive(),
+      parcelaAtual: z.number().int().min(0).max(240).nullable().optional(),
+      totalParcelas: z.number().int().min(1).max(240).nullable().optional(),
+    })
+  ),
+});
+
+export type ContrachequePdfExtraido = z.infer<typeof contrachequePdfExtraidoSchema>;
+
 const sugestoesCategoriasSchema = z.object({
   sugestoes: z.array(
     z.object({
@@ -125,6 +145,10 @@ export interface ClienteIaImportacao {
     textoAnonimizado: string,
     mesReferenciaDica?: string
   ): Promise<{ dados: FaturaPdfExtraida; custoUsdCents: number }>;
+  extrairContrachequePdf?(
+    textoAnonimizado: string,
+    competenciaDica?: string
+  ): Promise<{ dados: ContrachequePdfExtraido; custoUsdCents: number }>;
   sugerirCategorias(
     itens: Array<{ indice: number; descricao: string; tipo: 'despesa' | 'receita' }>,
     categorias: Categoria[]
@@ -382,6 +406,83 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
     }
 
     const dados = faturaPdfExtraidaSchema.parse(JSON.parse(textoResp));
+    return { dados, custoUsdCents };
+  }
+
+  public async extrairContrachequePdf(
+    textoAnonimizado: string,
+    competenciaDica?: string
+  ): Promise<{ dados: ContrachequePdfExtraido; custoUsdCents: number }> {
+    const ai = this.obterInstancia();
+
+    const prompt = [
+      'Você é um extrator rigoroso de contracheques (holerites) brasileiros (SIAPE/SouGov, serviço público estadual/municipal, CLT ou militar).',
+      'Extraia TODOS os proventos/adicionais e TODOS os descontos em JSON exato.',
+      'REGRAS OBRIGATÓRIAS:',
+      '- Converta TODOS os valores monetários para CENTAVOS inteiros positivos (ex.: R$ 1.250,45 -> 125045).',
+      `- Informe competencia no formato AAAA-MM (dica caso não conste no documento: ${competenciaDica ?? '2026-12'}).`,
+      '- Classifique cada rubrica em `natureza`:',
+      '  * "provento": salário base, subsídio, vencimento básico, anuênio, gratificações, adicionais, horas extras, férias, 13º, auxílios pagos em folha;',
+      '  * "desconto_oficial": INSS, RPPS, PSS, previdência oficial, IRRF (Imposto de Renda), pensão alimentícia;',
+      '  * "consignado": qualquer empréstimo consignado em folha, amortização/cartão consignado de bancos (Caixa, BB, Bradesco, Pan, BMG, Daycoval, Santander, Itaú, etc.);',
+      '  * "outro_desconto": demais descontos em folha (plano de saúde, sindicato, associação, coparticipação, vale-transporte, faltas).',
+      '- Para itens "consignado", extraia `parcelaAtual` e `totalParcelas` quando constar prazo/parcela (ex.: 15/96 -> parcelaAtual=15, totalParcelas=96; Prazo 84 Pagas 12 -> parcelaAtual=12, totalParcelas=84).',
+      '- NÃO inclua linhas informativas de base de cálculo no rodapé (ex.: Base INSS, Base IRRF, FGTS informativo, Margem consignável) como rubricas.',
+      '- Informe brutoCentavos, descontosCentavos e liquidoCentavos conforme os totais do contracheque.',
+      '',
+      'TEXTO ANONIMIZADO DO CONTRACHEQUE:',
+      textoAnonimizado.slice(0, 90_000),
+    ].join('\n');
+
+    const response = await ai.models.generateContent({
+      model: MODELO_GEMINI_RAPIDO,
+      contents: prompt,
+      config: {
+        temperature: 0,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            competencia: { type: Type.STRING, nullable: true },
+            orgaoEmpregador: { type: Type.STRING, nullable: true },
+            brutoCentavos: { type: Type.INTEGER, nullable: true },
+            descontosCentavos: { type: Type.INTEGER, nullable: true },
+            liquidoCentavos: { type: Type.INTEGER, nullable: true },
+            itens: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  codigo: { type: Type.STRING, nullable: true },
+                  descricao: { type: Type.STRING },
+                  natureza: { type: Type.STRING },
+                  valorCentavos: { type: Type.INTEGER },
+                  parcelaAtual: { type: Type.INTEGER, nullable: true },
+                  totalParcelas: { type: Type.INTEGER, nullable: true },
+                },
+                required: ['descricao', 'natureza', 'valorCentavos'],
+              },
+            },
+          },
+          required: ['itens'],
+        },
+      },
+    });
+
+    const usage = response.usageMetadata;
+    const custoUsdCents = this.registrarUso(
+      MODELO_GEMINI_RAPIDO,
+      'extracao_contracheque_pdf',
+      usage?.promptTokenCount ?? 0,
+      usage?.candidatesTokenCount ?? 0
+    );
+
+    const textoResp = response.text;
+    if (!textoResp) {
+      throw new Error('O Gemini não retornou dados estruturados para este contracheque.');
+    }
+
+    const dados = contrachequePdfExtraidoSchema.parse(JSON.parse(textoResp));
     return { dados, custoUsdCents };
   }
 

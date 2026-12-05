@@ -35,6 +35,14 @@ import type {
   LimiteCategoriaStatus,
   ResultadoEstatisticasAnuais,
 } from '@/dominio/estatisticas';
+import type {
+  Consignado,
+  ContrachequeDetalhe,
+  EntradaAnaliseContrachequePdf,
+  EntradaConfirmarContracheque,
+  PainelContrachequeData,
+  PreviaContracheque,
+} from './tiposContracheque';
 
 export interface StatusIaConfig {
   provedor: 'gemini';
@@ -136,6 +144,20 @@ export interface DelogoFinAPI {
     categoriaId: string,
     limiteMensal: number | null
   ) => Promise<Categoria>;
+
+  // Contracheque (Olerite) e Consignados
+  obterPainelContracheque: (competencia: string) => Promise<PainelContrachequeData>;
+  analisarContrachequePdf: (
+    entrada: EntradaAnaliseContrachequePdf
+  ) => Promise<PreviaContracheque>;
+  confirmarContracheque: (
+    entrada: EntradaConfirmarContracheque
+  ) => Promise<ContrachequeDetalhe>;
+  excluirContracheque: (id: string) => Promise<void>;
+  criarConsignado: (dados: unknown) => Promise<Consignado>;
+  editarConsignado: (dados: unknown) => Promise<Consignado>;
+  quitarOuAmortizarConsignado: (dados: unknown) => Promise<Consignado>;
+  excluirConsignado: (id: string) => Promise<void>;
 
   // Configurações & Gemini (Pay-as-you-go)
   obterConfig: () => Promise<ConfiguracaoUsuario>;

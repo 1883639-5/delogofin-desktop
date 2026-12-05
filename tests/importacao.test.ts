@@ -226,7 +226,7 @@ describe('ServicoImportacao — Conciliação, Deduplicação, Parcelas e Regras
       valor: 5000,
       data: '2026-12-05',
       contaId: mp.id,
-      categoriaId: 'cat-restaurantes',
+      categoriaId: 'sub-comer-fora',
     });
 
     // 3. Ponta oposta já lançada na Caixa (R$ 300 entrada em 06/12) -> vai virar transferência única!
@@ -356,7 +356,7 @@ describe('ServicoImportacao — Conciliação, Deduplicação, Parcelas e Regras
       valor: 7500,
       data: '2027-01-10',
       cartaoId: cc.id,
-      categoriaId: 'cat-outros',
+      categoriaId: 'sub-compras-outros',
     });
 
     // Importa CSV da fatura de fev/2027 contendo:
@@ -423,6 +423,91 @@ describe('ServicoImportacao — Conciliação, Deduplicação, Parcelas e Regras
     expect(extratoAbril.itens).toHaveLength(1);
     expect(extratoAbril.itens[0].parcelaNumero).toBe(5);
     expect(extratoAbril.itens[0].status).toBe('previsto');
+
+    repo.fechar();
+  });
+
+  it('importa PIX de pagamento de fatura na conta bancária: dá baixa em cartão cadastrado ou categoriza em Outras Faturas', async () => {
+    const servicos = criarAmbienteTeste();
+    const repo = servicos.getRepositorio();
+
+    const caixa = repo.criarConta({
+      nome: 'Caixa',
+      banco: 'caixa',
+      tipo: 'corrente',
+      saldoInicial: 500000,
+      dataSaldoInicial: '2026-12-01',
+    });
+
+    const bradesco = repo.criarCartao({
+      nome: 'Bradesco Visa',
+      banco: 'bradesco',
+      bandeira: 'visa',
+      limite: 400000,
+      diaFechamento: 25,
+      diaVencimento: 5,
+      contaPagamentoId: caixa.id,
+    });
+
+    // Compra de R$ 1.200,00 em nov/2026 -> fatura 2026-12
+    repo.criarLancamento({
+      modo: 'cartao',
+      descricao: 'Supermercado',
+      valor: 120000,
+      data: '2026-11-15',
+      cartaoId: bradesco.id,
+      categoriaId: 'cat-mercado',
+    });
+
+    const ofx = `<OFX><BANKTRANLIST>
+      <STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261205<TRNAMT>-1200.00<FITID>PIXFAT1<MEMO>PIX PAGAMENTO FATURA BRADESCO</STMTTRN>
+      <STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261206<TRNAMT>-2800.69<FITID>PIXFAT2<MEMO>PIX ENVIADO FATURA OUTRO CARTAO</STMTTRN>
+    </BANKTRANLIST></OFX>`;
+
+    const previa = await servicos.importacao.analisarImportacao({
+      nomeArquivo: 'caixa-dez.ofx',
+      tipoArquivo: 'ofx',
+      conteudoBase64: Buffer.from(ofx, 'utf8').toString('base64'),
+      destinoTipo: 'conta',
+      destinoId: caixa.id,
+      banco: 'caixa',
+      usarIaCategorias: false,
+    });
+
+    expect(previa.linhas[0].tipo).toBe('pagamento_fatura');
+    expect(previa.linhas[1].tipo).toBe('pagamento_fatura');
+
+    servicos.importacao.confirmarImportacao({
+      nomeArquivo: previa.nomeArquivo,
+      tipoArquivo: 'ofx',
+      banco: 'caixa',
+      destinoTipo: 'conta',
+      destinoId: caixa.id,
+      faturaMesReferencia: null,
+      totalFaturaInformado: null,
+      saldoAnterior: 0,
+      itens: [
+        {
+          ...previa.linhas[0],
+          cartaoPagamentoFaturaId: bradesco.id,
+          mesFaturaPagamento: '2026-12',
+        },
+        {
+          ...previa.linhas[1],
+          cartaoPagamentoFaturaId: null, // Outro cartão não cadastrado -> Outras Faturas!
+        },
+      ],
+    });
+
+    const faturasBradesco = repo.listarFaturasComTotaisPorCartao(bradesco.id);
+    expect(faturasBradesco[0].status).toBe('paga');
+    expect(faturasBradesco[0].restante).toBe(0);
+
+    const lancs = repo.listarLancamentosEnriquecidos();
+    const pixOutroCartao = lancs.find((l) => l.valor === 280069)!;
+    expect(pixOutroCartao.tipo).toBe('despesa');
+    expect(pixOutroCartao.categoriaId).toBe('sub-outras-faturas');
+    expect(pixOutroCartao.categoriaNome).toBe('Cartões / Financeiro › Outras Faturas');
 
     repo.fechar();
   });

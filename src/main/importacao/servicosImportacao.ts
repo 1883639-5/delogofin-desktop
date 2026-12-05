@@ -712,7 +712,73 @@ export class ServicoImportacao {
           continue;
         }
 
-        // Caso E: Novo lançamento em CONTA bancária
+        // Caso E: Pagamento de fatura de cartão vindo do extrato da CONTA bancária (ex.: PIX fatura)
+        if (entrada.destinoTipo === 'conta' && item.tipo === 'pagamento_fatura') {
+          const cartaoPago = item.cartaoPagamentoFaturaId
+            ? repo.obterCartao(item.cartaoPagamentoFaturaId)
+            : null;
+
+          if (cartaoPago) {
+            const mesAlvo =
+              item.mesFaturaPagamento && /^\d{4}-(0[1-9]|1[0-2])$/.test(item.mesFaturaPagamento)
+                ? item.mesFaturaPagamento
+                : item.data.slice(0, 7);
+            const cicloPago = calcularFaturaPorMesReferencia(
+              mesAlvo,
+              cartaoPago.diaFechamento,
+              cartaoPago.diaVencimento
+            );
+            const faturaPaga = garantirFaturaInterno(cartaoPago.id, cicloPago);
+            faturasAfetadas.add(faturaPaga.id);
+
+            db.prepare(
+              `INSERT INTO lancamentos
+               (id, data, descricao, valor, tipo, conta_id, fatura_id, status, fonte, fitid_banco, lote_importacao_id, created_at)
+               VALUES (?, ?, ?, ?, 'pagamento_fatura', ?, ?, 'confirmado', 'importado', ?, ?, ?)`
+            ).run(
+              crypto.randomUUID(),
+              item.data,
+              item.descricao,
+              item.valor,
+              entrada.destinoId,
+              faturaPaga.id,
+              item.fitid,
+              loteId,
+              agora
+            );
+            importados += 1;
+            continue;
+          }
+
+          // Outro cartão não cadastrado no sistema -> grava como despesa em "Outras Faturas"
+          const catOutrasFaturas =
+            cat ??
+            categoriasMap.get('sub-outras-faturas') ??
+            categoriasMap.get('cat-financeiro') ??
+            null;
+
+          db.prepare(
+            `INSERT INTO lancamentos
+             (id, data, descricao, valor, tipo, conta_id, categoria_id, classificacao, status, fonte,
+              fitid_banco, lote_importacao_id, created_at)
+             VALUES (?, ?, ?, ?, 'despesa', ?, ?, ?, 'confirmado', 'importado', ?, ?, ?)`
+          ).run(
+            crypto.randomUUID(),
+            item.data,
+            item.descricao,
+            item.valor,
+            entrada.destinoId,
+            catOutrasFaturas?.id ?? null,
+            catOutrasFaturas?.classificacao ?? 'ajustavel',
+            item.fitid,
+            loteId,
+            agora
+          );
+          importados += 1;
+          continue;
+        }
+
+        // Caso F: Novo lançamento em CONTA bancária
         const tipoConta: Lancamento['tipo'] =
           item.tipo === 'receita' ? 'receita' : 'despesa';
 

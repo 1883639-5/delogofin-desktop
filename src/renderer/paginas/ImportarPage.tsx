@@ -22,6 +22,7 @@ import { formatarMoeda, formatarMoedaSemSimbolo, parsearCentavos } from '@/domin
 import { normalizarEstabelecimento } from '@/dominio/parcelasImportacao';
 import { api } from '@/renderer/api';
 import { IconCheck, IconPlus, IconTrash, IconUpload } from '@/renderer/componentes/Icones';
+import { OpcoesCategoriaSelect } from '@/renderer/componentes/OpcoesCategoriaSelect';
 
 interface ImportarPageProps {
   resumo: ResumoInicio;
@@ -216,29 +217,52 @@ export function ImportarPage({
           : ''
       );
       setLinhas(
-        prev.linhas.map((l) => ({
-          idTemp: l.idTemp,
-          incluir: l.incluir,
-          data: l.data,
-          descricao: l.descricao,
-          padraoEstabelecimento: l.padraoEstabelecimento,
-          valor: l.valor,
-          valorTexto: formatarMoedaSemSimbolo(l.valor),
-          tipo: l.tipo,
-          categoriaId: l.categoriaId,
-          classificacao: l.classificacao,
-          categoriaOrigem: l.categoriaOrigem,
-          parcelaNumero: l.parcelaNumero,
-          parcelaTotal: l.parcelaTotal,
-          fitid: l.fitid,
-          acao: l.acao,
-          lancamentoConciliadoId: l.lancamentoConciliadoId,
-          contaDestinoTransferenciaId: l.contaDestinoTransferenciaId,
-          salvarRegraCategoria: false,
-          criarParcelasFuturas: true,
-          aviso: l.aviso,
-          candidatos: l.candidatos,
-        }))
+        prev.linhas.map((l) => {
+          let cartaoSugeridoId: string | null = null;
+          let mesFaturaSugerido: string | null = l.data.slice(0, 7);
+          if (prev.destinoTipo === 'conta' && l.tipo === 'pagamento_fatura') {
+            const descLower = l.descricao.toLowerCase();
+            const porValorOuNome =
+              resumo.cartoes.find((c) => c.faturaParaPagar?.restante === l.valor) ??
+              resumo.cartoes.find(
+                (c) =>
+                  descLower.includes(c.nome.toLowerCase()) ||
+                  descLower.includes(c.banco.toLowerCase())
+              ) ??
+              null;
+            if (porValorOuNome) {
+              cartaoSugeridoId = porValorOuNome.id;
+              mesFaturaSugerido =
+                porValorOuNome.faturaParaPagar?.mesReferencia ?? l.data.slice(0, 7);
+            }
+          }
+
+          return {
+            idTemp: l.idTemp,
+            incluir: l.incluir,
+            data: l.data,
+            descricao: l.descricao,
+            padraoEstabelecimento: l.padraoEstabelecimento,
+            valor: l.valor,
+            valorTexto: formatarMoedaSemSimbolo(l.valor),
+            tipo: l.tipo,
+            categoriaId: l.categoriaId,
+            classificacao: l.classificacao,
+            categoriaOrigem: l.categoriaOrigem,
+            parcelaNumero: l.parcelaNumero,
+            parcelaTotal: l.parcelaTotal,
+            fitid: l.fitid,
+            acao: l.acao,
+            lancamentoConciliadoId: l.lancamentoConciliadoId,
+            contaDestinoTransferenciaId: l.contaDestinoTransferenciaId,
+            cartaoPagamentoFaturaId: cartaoSugeridoId,
+            mesFaturaPagamento: mesFaturaSugerido,
+            salvarRegraCategoria: false,
+            criarParcelasFuturas: true,
+            aviso: l.aviso,
+            candidatos: l.candidatos,
+          };
+        })
       );
       // Limpa senha da memória da UI assim que leu
       setSenhaPdf('');
@@ -341,6 +365,8 @@ export function ImportarPage({
           acao: l.acao,
           lancamentoConciliadoId: l.lancamentoConciliadoId,
           contaDestinoTransferenciaId: l.contaDestinoTransferenciaId,
+          cartaoPagamentoFaturaId: l.cartaoPagamentoFaturaId ?? null,
+          mesFaturaPagamento: l.mesFaturaPagamento ?? null,
           salvarRegraCategoria: l.salvarRegraCategoria,
           criarParcelasFuturas: l.criarParcelasFuturas,
         })),
@@ -1018,12 +1044,19 @@ export function ImportarPage({
                             className="select-inline"
                             style={{ width: 118 }}
                             value={l.tipo}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const novoTipo = e.target.value as TipoLancamento;
                               atualizarLinha(l.idTemp, {
-                                tipo: e.target.value as TipoLancamento,
+                                tipo: novoTipo,
                                 categoriaId: null,
-                              })
-                            }
+                                cartaoPagamentoFaturaId:
+                                  novoTipo === 'pagamento_fatura'
+                                    ? (resumo.cartoes[0]?.id ?? null)
+                                    : null,
+                                mesFaturaPagamento:
+                                  novoTipo === 'pagamento_fatura' ? l.data.slice(0, 7) : null,
+                              });
+                            }}
                           >
                             <option value="despesa">Despesa</option>
                             {previa.destinoTipo === 'conta' && (
@@ -1038,9 +1071,47 @@ export function ImportarPage({
                             <option value="pagamento_fatura">Pag. fatura</option>
                           </select>
 
+                          {previa.destinoTipo === 'conta' && l.tipo === 'pagamento_fatura' && (
+                            <div style={{ display: 'inline-flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
+                              <select
+                                className="select-inline"
+                                style={{ maxWidth: 220 }}
+                                value={l.cartaoPagamentoFaturaId ?? ''}
+                                onChange={(e) =>
+                                  atualizarLinha(l.idTemp, {
+                                    cartaoPagamentoFaturaId: e.target.value || null,
+                                    mesFaturaPagamento: l.mesFaturaPagamento ?? l.data.slice(0, 7),
+                                  })
+                                }
+                              >
+                                <option value="">Outro cartão (Outras Faturas)</option>
+                                {resumo.cartoes.map((cc) => (
+                                  <option key={cc.id} value={cc.id}>
+                                    Cartão: {cc.nome}
+                                  </option>
+                                ))}
+                              </select>
+                              {l.cartaoPagamentoFaturaId && (
+                                <input
+                                  type="month"
+                                  className="select-inline"
+                                  style={{ width: 126 }}
+                                  title="Mês de referência da fatura paga"
+                                  value={l.mesFaturaPagamento ?? l.data.slice(0, 7)}
+                                  onChange={(e) =>
+                                    atualizarLinha(l.idTemp, {
+                                      mesFaturaPagamento: e.target.value || l.data.slice(0, 7),
+                                    })
+                                  }
+                                />
+                              )}
+                            </div>
+                          )}
+
                           {catsCompativeis.length > 0 && (
                             <select
                               className="select-inline"
+                              style={{ maxWidth: 210 }}
                               value={l.categoriaId ?? ''}
                               onChange={(e) => {
                                 const cid = e.target.value || null;
@@ -1054,11 +1125,7 @@ export function ImportarPage({
                               }}
                             >
                               <option value="">Escolher</option>
-                              {catsCompativeis.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.nome}
-                                </option>
-                              ))}
+                              <OpcoesCategoriaSelect categorias={catsCompativeis} />
                             </select>
                           )}
 

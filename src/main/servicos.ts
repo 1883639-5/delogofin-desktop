@@ -20,6 +20,7 @@ import {
 } from '@/main/ia/geminiClient';
 import { ServicoImportacao } from '@/main/importacao/servicosImportacao';
 import { ServicoConsultor } from '@/main/consultor/servicosConsultor';
+import { ServicoContracheque } from '@/main/contracheque/servicosContracheque';
 import {
   calcularAvisosVencimento,
   calcularEstatisticasAnuais,
@@ -48,6 +49,7 @@ export class ServicosDelogoFin {
   public readonly gemini: GeminiClient;
   public readonly importacao: ServicoImportacao;
   public readonly consultor: ServicoConsultor;
+  public readonly contracheque: ServicoContracheque;
   private repo: RepositorioDelogoFin;
   private abrirNavegador: (url: string) => Promise<void> | void;
   private driveClient: GoogleDriveClient | null = null;
@@ -89,6 +91,11 @@ export class ServicosDelogoFin {
     this.consultor = new ServicoConsultor(
       () => this.repo,
       opcoes.iaConsultorCustom ?? this.gemini,
+      () => this.sync.notificarAlteracaoLocal()
+    );
+    this.contracheque = new ServicoContracheque(
+      () => this.repo,
+      opcoes.iaCustom ?? this.gemini,
       () => this.sync.notificarAlteracaoLocal()
     );
   }
@@ -249,6 +256,24 @@ export class ServicosDelogoFin {
       },
       definirLimiteCategoria: async (categoriaId, limiteMensal) =>
         this.repo.definirLimiteCategoria(categoriaId, limiteMensal),
+
+      // Contracheque (Olerite) e Consignados
+      obterPainelContracheque: async (competencia) =>
+        this.contracheque.obterPainelContracheque(competencia),
+      analisarContrachequePdf: async (entrada) =>
+        this.contracheque.analisarContrachequePdf(entrada),
+      confirmarContracheque: async (entrada) =>
+        this.contracheque.confirmarContracheque(entrada),
+      excluirContracheque: async (id) => {
+        this.contracheque.excluirContracheque(id);
+      },
+      criarConsignado: async (dados) => this.contracheque.criarConsignado(dados),
+      editarConsignado: async (dados) => this.contracheque.editarConsignado(dados),
+      quitarOuAmortizarConsignado: async (dados) =>
+        this.contracheque.quitarOuAmortizarConsignado(dados),
+      excluirConsignado: async (id) => {
+        this.contracheque.excluirConsignado(id);
+      },
 
       obterConfig: async () => this.repo.obterConfig(),
       atualizarConfig: async (dados) => this.repo.atualizarConfig(dados),

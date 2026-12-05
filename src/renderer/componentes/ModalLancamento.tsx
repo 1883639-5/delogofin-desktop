@@ -11,6 +11,7 @@ import { formatarMoeda, formatarMoedaSemSimbolo, parsearCentavos } from '@/domin
 import { gerarCronogramaParcelas } from '@/dominio/parcelas';
 import { api } from '@/renderer/api';
 import { IconClose } from './Icones';
+import { OpcoesCategoriaSelect } from './OpcoesCategoriaSelect';
 
 interface ModalNovoLancamentoProps {
   modoInicial?: 'despesa' | 'receita' | 'cartao' | 'estorno';
@@ -290,13 +291,8 @@ export function ModalNovoLancamento({
               value={categoriaId}
               onChange={(e) => setCategoriaId(e.target.value)}
             >
-              <option value="">Escolher categoria</option>
-              {categoriasFiltradas.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                  {c.classificacao ? ` (${c.classificacao})` : ''}
-                </option>
-              ))}
+              <option value="">Escolher categoria / subcategoria</option>
+              <OpcoesCategoriaSelect categorias={categoriasFiltradas} mostrarClassificacao />
             </select>
           </div>
 
@@ -513,11 +509,7 @@ export function ModalEditarLancamento({
                 onChange={(e) => setCategoriaId(e.target.value)}
               >
                 <option value="">Sem categoria</option>
-                {categoriasCompativeis.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome}
-                  </option>
-                ))}
+                <OpcoesCategoriaSelect categorias={categoriasCompativeis} />
               </select>
             </div>
           </div>

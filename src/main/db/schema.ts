@@ -1,14 +1,26 @@
 import Database from 'better-sqlite3';
 import crypto from 'node:crypto';
 import os from 'node:os';
-import { CATEGORIAS_PADRAO } from '@/dominio/categoriasPadrao';
+import {
+  CATEGORIAS_PADRAO,
+  MAPA_MIGRACAO_CATEGORIAS_V1,
+} from '@/dominio/categoriasPadrao';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export function inicializarBanco(db: Database.Database): void {
-  db.pragma('foreign_keys = ON');
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
+
+  const versaoAtual = Number(db.pragma('user_version', { simple: true }) ?? 0);
+
+  if (versaoAtual === 1) {
+    migrarV1ParaV2(db);
+    db.pragma('foreign_keys = ON');
+    return;
+  }
+
+  db.pragma('foreign_keys = ON');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS configuracoes (
@@ -63,6 +75,7 @@ export function inicializarBanco(db: Database.Database): void {
 
     CREATE TABLE IF NOT EXISTS categorias (
       id TEXT PRIMARY KEY,
+      parent_id TEXT REFERENCES categorias(id) ON DELETE CASCADE,
       nome TEXT NOT NULL,
       tipo TEXT NOT NULL CHECK (tipo IN ('receita', 'despesa')),
       icone TEXT NOT NULL DEFAULT 'circle-dot',
@@ -72,9 +85,13 @@ export function inicializarBanco(db: Database.Database): void {
         (tipo = 'despesa' AND classificacao IN ('essencial', 'ajustavel', 'superfluo'))
       ),
       limite_mensal INTEGER CHECK (limite_mensal IS NULL OR limite_mensal > 0),
-      padrao INTEGER NOT NULL DEFAULT 0 CHECK (padrao IN (0, 1)),
-      UNIQUE (tipo, nome)
+      padrao INTEGER NOT NULL DEFAULT 0 CHECK (padrao IN (0, 1))
     );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_categorias_unico
+      ON categorias (tipo, COALESCE(parent_id, ''), nome COLLATE NOCASE);
+
+    CREATE INDEX IF NOT EXISTS idx_categorias_parent ON categorias (parent_id);
 
     CREATE TABLE IF NOT EXISTS recorrencias (
       id TEXT PRIMARY KEY,
@@ -164,7 +181,6 @@ export function inicializarBanco(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_lancamentos_fatura ON lancamentos (fatura_id);
     CREATE INDEX IF NOT EXISTS idx_faturas_mes ON faturas (mes_referencia);
 
-    -- Tabelas preparadas para Etapas 2 e 3
     CREATE TABLE IF NOT EXISTS modelos_csv (
       id TEXT PRIMARY KEY,
       banco TEXT NOT NULL,
@@ -185,7 +201,7 @@ export function inicializarBanco(db: Database.Database): void {
     CREATE TABLE IF NOT EXISTS dividas (
       id TEXT PRIMARY KEY,
       nome TEXT NOT NULL,
-      tipo TEXT NOT NULL CHECK (tipo IN ('rotativo', 'cheque_especial', 'emprestimo', 'financiamento', 'outro')),
+      tipo TEXT NOT NULL CHECK (tipo IN ('rotativo', 'cheque_especial', 'consignado', 'emprestimo', 'financiamento', 'outro')),
       saldo INTEGER NOT NULL CHECK (saldo >= 0),
       juros_mensal_bps INTEGER NOT NULL DEFAULT 0,
       pagamento_minimo INTEGER NOT NULL DEFAULT 0,
@@ -228,10 +244,222 @@ export function inicializarBanco(db: Database.Database): void {
       created_at TEXT NOT NULL
     );
 
-    PRAGMA user_version = 1;
+    -- Tabelas de Contracheque (Olerite) e Consignados (v2)
+    CREATE TABLE IF NOT EXISTS consignados (
+      id TEXT PRIMARY KEY,
+      nome TEXT NOT NULL,
+      instituicao TEXT NOT NULL DEFAULT '',
+      codigo_rubrica TEXT,
+      valor_parcela INTEGER NOT NULL CHECK (valor_parcela > 0),
+      parcela_atual INTEGER NOT NULL CHECK (parcela_atual >= 0),
+      total_parcelas INTEGER NOT NULL CHECK (total_parcelas >= 1),
+      juros_mensal_bps INTEGER NOT NULL DEFAULT 180,
+      saldo_devedor_manual INTEGER CHECK (saldo_devedor_manual IS NULL OR saldo_devedor_manual >= 0),
+      ultima_competencia TEXT,
+      ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1)),
+      observacao TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS contracheques (
+      id TEXT PRIMARY KEY,
+      competencia TEXT NOT NULL UNIQUE,
+      data_recebimento TEXT NOT NULL,
+      orgao_empregador TEXT NOT NULL DEFAULT '',
+      bruto_total INTEGER NOT NULL DEFAULT 0,
+      descontos_total INTEGER NOT NULL DEFAULT 0,
+      consignados_total INTEGER NOT NULL DEFAULT 0,
+      liquido_total INTEGER NOT NULL DEFAULT 0,
+      conta_destino_id TEXT REFERENCES contas(id) ON DELETE SET NULL,
+      lancamento_liquido_id TEXT REFERENCES lancamentos(id) ON DELETE SET NULL,
+      nome_arquivo TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS contracheque_itens (
+      id TEXT PRIMARY KEY,
+      contracheque_id TEXT NOT NULL REFERENCES contracheques(id) ON DELETE CASCADE,
+      codigo TEXT,
+      descricao TEXT NOT NULL,
+      natureza TEXT NOT NULL CHECK (natureza IN ('provento', 'desconto_oficial', 'consignado', 'outro_desconto')),
+      valor INTEGER NOT NULL CHECK (valor > 0),
+      parcela_atual INTEGER,
+      total_parcelas INTEGER,
+      consignado_id TEXT REFERENCES consignados(id) ON DELETE SET NULL,
+      ordem INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_contracheque_itens_cc ON contracheque_itens (contracheque_id);
+
+    PRAGMA user_version = 2;
   `);
 
   semearDadosIniciais(db);
+}
+
+function migrarV1ParaV2(db: Database.Database): void {
+  db.pragma('foreign_keys = OFF');
+
+  const tx = db.transaction(() => {
+    // 1. Recriar tabela categorias com parent_id e índice único por nível hierárquico
+    db.exec(`
+      CREATE TABLE categorias_v2 (
+        id TEXT PRIMARY KEY,
+        parent_id TEXT REFERENCES categorias(id) ON DELETE CASCADE,
+        nome TEXT NOT NULL,
+        tipo TEXT NOT NULL CHECK (tipo IN ('receita', 'despesa')),
+        icone TEXT NOT NULL DEFAULT 'circle-dot',
+        cor TEXT NOT NULL DEFAULT '#1F6F5C',
+        classificacao TEXT CHECK (
+          (tipo = 'receita' AND classificacao IS NULL) OR
+          (tipo = 'despesa' AND classificacao IN ('essencial', 'ajustavel', 'superfluo'))
+        ),
+        limite_mensal INTEGER CHECK (limite_mensal IS NULL OR limite_mensal > 0),
+        padrao INTEGER NOT NULL DEFAULT 0 CHECK (padrao IN (0, 1))
+      );
+
+      INSERT INTO categorias_v2 (id, parent_id, nome, tipo, icone, cor, classificacao, limite_mensal, padrao)
+      SELECT id, NULL, nome, tipo, icone, cor, classificacao, limite_mensal, padrao
+      FROM categorias;
+
+      DROP TABLE categorias;
+      ALTER TABLE categorias_v2 RENAME TO categorias;
+
+      CREATE UNIQUE INDEX idx_categorias_unico
+        ON categorias (tipo, COALESCE(parent_id, ''), nome COLLATE NOCASE);
+      CREATE INDEX idx_categorias_parent ON categorias (parent_id);
+    `);
+
+    // 2. Atualizar tabela dividas para aceitar tipo 'consignado'
+    db.exec(`
+      CREATE TABLE dividas_v2 (
+        id TEXT PRIMARY KEY,
+        nome TEXT NOT NULL,
+        tipo TEXT NOT NULL CHECK (tipo IN ('rotativo', 'cheque_especial', 'consignado', 'emprestimo', 'financiamento', 'outro')),
+        saldo INTEGER NOT NULL CHECK (saldo >= 0),
+        juros_mensal_bps INTEGER NOT NULL DEFAULT 0,
+        pagamento_minimo INTEGER NOT NULL DEFAULT 0,
+        dia_vencimento INTEGER CHECK (dia_vencimento IS NULL OR dia_vencimento BETWEEN 1 AND 31),
+        recorrencia_id TEXT REFERENCES recorrencias(id) ON DELETE SET NULL,
+        ativa INTEGER NOT NULL DEFAULT 1 CHECK (ativa IN (0, 1)),
+        created_at TEXT NOT NULL
+      );
+
+      INSERT INTO dividas_v2 (id, nome, tipo, saldo, juros_mensal_bps, pagamento_minimo, dia_vencimento, recorrencia_id, ativa, created_at)
+      SELECT id, nome, tipo, saldo, juros_mensal_bps, pagamento_minimo, dia_vencimento, recorrencia_id, ativa, created_at
+      FROM dividas;
+
+      DROP TABLE dividas;
+      ALTER TABLE dividas_v2 RENAME TO dividas;
+    `);
+
+    // 3. Criar novas tabelas de contracheques e consignados
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS consignados (
+        id TEXT PRIMARY KEY,
+        nome TEXT NOT NULL,
+        instituicao TEXT NOT NULL DEFAULT '',
+        codigo_rubrica TEXT,
+        valor_parcela INTEGER NOT NULL CHECK (valor_parcela > 0),
+        parcela_atual INTEGER NOT NULL CHECK (parcela_atual >= 0),
+        total_parcelas INTEGER NOT NULL CHECK (total_parcelas >= 1),
+        juros_mensal_bps INTEGER NOT NULL DEFAULT 180,
+        saldo_devedor_manual INTEGER CHECK (saldo_devedor_manual IS NULL OR saldo_devedor_manual >= 0),
+        ultima_competencia TEXT,
+        ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1)),
+        observacao TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS contracheques (
+        id TEXT PRIMARY KEY,
+        competencia TEXT NOT NULL UNIQUE,
+        data_recebimento TEXT NOT NULL,
+        orgao_empregador TEXT NOT NULL DEFAULT '',
+        bruto_total INTEGER NOT NULL DEFAULT 0,
+        descontos_total INTEGER NOT NULL DEFAULT 0,
+        consignados_total INTEGER NOT NULL DEFAULT 0,
+        liquido_total INTEGER NOT NULL DEFAULT 0,
+        conta_destino_id TEXT REFERENCES contas(id) ON DELETE SET NULL,
+        lancamento_liquido_id TEXT REFERENCES lancamentos(id) ON DELETE SET NULL,
+        nome_arquivo TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS contracheque_itens (
+        id TEXT PRIMARY KEY,
+        contracheque_id TEXT NOT NULL REFERENCES contracheques(id) ON DELETE CASCADE,
+        codigo TEXT,
+        descricao TEXT NOT NULL,
+        natureza TEXT NOT NULL CHECK (natureza IN ('provento', 'desconto_oficial', 'consignado', 'outro_desconto')),
+        valor INTEGER NOT NULL CHECK (valor > 0),
+        parcela_atual INTEGER,
+        total_parcelas INTEGER,
+        consignado_id TEXT REFERENCES consignados(id) ON DELETE SET NULL,
+        ordem INTEGER NOT NULL DEFAULT 0
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_contracheque_itens_cc ON contracheque_itens (contracheque_id);
+    `);
+
+    // 4. Inserir/atualizar categorias padrão v2 (pais primeiro, depois subcategorias)
+    const upsertPadrao = db.prepare(`
+      INSERT INTO categorias (id, parent_id, nome, tipo, icone, cor, classificacao, padrao)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+      ON CONFLICT(id) DO UPDATE SET
+        parent_id = excluded.parent_id,
+        nome = excluded.nome,
+        icone = excluded.icone,
+        cor = excluded.cor,
+        classificacao = excluded.classificacao
+    `);
+
+    const pais = CATEGORIAS_PADRAO.filter((c) => c.parentId === null);
+    const filhos = CATEGORIAS_PADRAO.filter((c) => c.parentId !== null);
+
+    // Se o usuário já tinha criado manualmente uma categoria com mesmo nome de uma padrão nova,
+    // evitamos colisão no índice único antes do upsert
+    for (const cat of [...pais, ...filhos]) {
+      const colisao = db
+        .prepare(
+          `SELECT id FROM categorias
+           WHERE tipo = ? AND COALESCE(parent_id, '') = COALESCE(?, '') AND lower(nome) = lower(?) AND id != ?`
+        )
+        .get(cat.tipo, cat.parentId, cat.nome, cat.id) as { id: string } | undefined;
+
+      if (colisao) {
+        // Reaponta vínculos da colisão para o ID canônico e remove a duplicata
+        db.prepare('UPDATE lancamentos SET categoria_id = ? WHERE categoria_id = ?').run(cat.id, colisao.id);
+        db.prepare('UPDATE recorrencias SET categoria_id = ? WHERE categoria_id = ?').run(cat.id, colisao.id);
+        db.prepare('UPDATE regras_estabelecimento SET categoria_id = ? WHERE categoria_id = ?').run(cat.id, colisao.id);
+        db.prepare('DELETE FROM categorias WHERE id = ?').run(colisao.id);
+      }
+
+      upsertPadrao.run(cat.id, cat.parentId, cat.nome, cat.tipo, cat.icone, cat.cor, cat.classificacao);
+    }
+
+    // 5. Migrar lançamentos, recorrências, regras e limites das categorias v1 aposentadas
+    for (const [antigoId, novoId] of Object.entries(MAPA_MIGRACAO_CATEGORIAS_V1)) {
+      const antiga = db
+        .prepare('SELECT limite_mensal FROM categorias WHERE id = ?')
+        .get(antigoId) as { limite_mensal: number | null } | undefined;
+
+      if (antiga?.limite_mensal) {
+        db.prepare(
+          'UPDATE categorias SET limite_mensal = COALESCE(limite_mensal, ?) WHERE id = ?'
+        ).run(antiga.limite_mensal, novoId);
+      }
+
+      db.prepare('UPDATE lancamentos SET categoria_id = ? WHERE categoria_id = ?').run(novoId, antigoId);
+      db.prepare('UPDATE recorrencias SET categoria_id = ? WHERE categoria_id = ?').run(novoId, antigoId);
+      db.prepare('UPDATE regras_estabelecimento SET categoria_id = ? WHERE categoria_id = ?').run(novoId, antigoId);
+      db.prepare('DELETE FROM categorias WHERE id = ? AND padrao = 1').run(antigoId);
+    }
+
+    db.exec('PRAGMA user_version = 2;');
+  });
+
+  tx();
 }
 
 function semearDadosIniciais(db: Database.Database): void {
@@ -249,13 +477,15 @@ function semearDadosIniciais(db: Database.Database): void {
   }
 
   const inserirCat = db.prepare(
-    `INSERT OR IGNORE INTO categorias (id, nome, tipo, icone, cor, classificacao, padrao)
-     VALUES (?, ?, ?, ?, ?, ?, 1)`
+    `INSERT OR IGNORE INTO categorias (id, parent_id, nome, tipo, icone, cor, classificacao, padrao)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1)`
   );
 
   const seedCategorias = db.transaction(() => {
-    for (const cat of CATEGORIAS_PADRAO) {
-      inserirCat.run(cat.id, cat.nome, cat.tipo, cat.icone, cat.cor, cat.classificacao);
+    const pais = CATEGORIAS_PADRAO.filter((c) => c.parentId === null);
+    const filhos = CATEGORIAS_PADRAO.filter((c) => c.parentId !== null);
+    for (const cat of [...pais, ...filhos]) {
+      inserirCat.run(cat.id, cat.parentId, cat.nome, cat.tipo, cat.icone, cat.cor, cat.classificacao);
     }
   });
   seedCategorias();

@@ -88,7 +88,7 @@ repo.criarLancamento({
   valor: 11990,
   data: `${mesAtual}-10`,
   contaId: bb.id,
-  categoriaId: 'cat-contas-casa',
+  categoriaId: 'sub-internet',
   repetir: true,
   duracaoRecorrencia: 'sempre',
 });
@@ -110,7 +110,7 @@ repo.criarLancamento({
   valor: 389900,
   data: `${mesAtual}-02`,
   cartaoId: ccMp.id,
-  categoriaId: 'cat-compras-online',
+  categoriaId: 'sub-eletronicos',
   parcelas: 10,
 });
 

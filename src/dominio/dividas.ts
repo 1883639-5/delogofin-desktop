@@ -1,5 +1,6 @@
 import type { Cartao, Conta, FaturaComTotais, SaldoContaCalculado } from '@/compartilhado/tipos';
 import type { Divida, TipoDivida } from '@/compartilhado/tiposConsultor';
+import type { Consignado } from '@/compartilhado/tiposContracheque';
 
 export interface DividaManualBruta {
   id: string;
@@ -34,9 +35,10 @@ export function consolidarDividasComDerivadas(params: {
   contasComSaldo: Array<Conta & { saldo: SaldoContaCalculado }>;
   cartoes: Cartao[];
   faturasComTotais: FaturaComTotais[];
+  consignados?: Consignado[];
   hoje: string;
 }): Divida[] {
-  const { manuais, contasComSaldo, cartoes, faturasComTotais, hoje } = params;
+  const { manuais, contasComSaldo, cartoes, faturasComTotais, consignados = [], hoje } = params;
   const lista: Omit<Divida, 'ordemPrioridade'>[] = [];
 
   for (const m of manuais) {
@@ -45,6 +47,28 @@ export function consolidarDividasComDerivadas(params: {
       ...m,
       automatica: false,
       jurosMensaisEstimados: calcularJurosMensalCentavos(m.saldo, m.jurosMensalBps),
+    });
+  }
+
+  // Consignados em folha ativos (sincronizados com Contracheque & Consignados)
+  for (const cons of consignados) {
+    if (!cons.ativo || cons.parcelasRestantes <= 0 || cons.saldoQuitacaoEstimado <= 0) continue;
+    lista.push({
+      id: `auto-consig-${cons.id}`,
+      nome: `${cons.nome} (${cons.parcelaAtual}/${cons.totalParcelas})`,
+      tipo: 'consignado',
+      saldo: cons.saldoQuitacaoEstimado,
+      jurosMensalBps: cons.jurosMensalBps,
+      pagamentoMinimo: cons.valorParcela,
+      diaVencimento: null,
+      recorrenciaId: null,
+      ativa: true,
+      automatica: true,
+      jurosMensaisEstimados: calcularJurosMensalCentavos(
+        cons.saldoQuitacaoEstimado,
+        cons.jurosMensalBps
+      ),
+      createdAt: cons.createdAt,
     });
   }
 

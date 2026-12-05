@@ -1,6 +1,7 @@
 import type { StatusSyncInfo, TemaPreferencia } from '@/compartilhado/tipos';
 import {
   IconBarChart,
+  IconContracheque,
   IconHome,
   IconList,
   IconLogoDelogoFin,
@@ -20,6 +21,7 @@ import {
 export type PaginaId =
   | 'inicio'
   | 'extrato'
+  | 'contracheque'
   | 'importar'
   | 'consultor'
   | 'estatisticas'
@@ -123,6 +125,15 @@ export function Navegacao({
         >
           <IconList />
           Extrato
+        </button>
+
+        <button
+          type="button"
+          className={`nav-item ${pagina === 'contracheque' ? 'ativo' : ''}`}
+          onClick={() => onMudarPagina('contracheque')}
+        >
+          <IconContracheque />
+          Contracheque & Consig.
         </button>
 
         <button

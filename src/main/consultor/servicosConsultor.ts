@@ -31,6 +31,7 @@ import {
   consolidarDividasComDerivadas,
   type DividaManualBruta,
 } from '@/dominio/dividas';
+import { enriquecerConsignado } from '@/dominio/contracheque';
 import { montarFaturaComTotais } from '@/dominio/fatura';
 import { calcularSaldoConta } from '@/dominio/saldos';
 import type { RepositorioDelogoFin } from '@/main/db/repositorio';
@@ -147,11 +148,52 @@ export class ServicoConsultor {
       )
     );
 
+    const consignadosRows = repo
+      .getDb()
+      .prepare('SELECT * FROM consignados WHERE ativo = 1')
+      .all() as Array<{
+      id: string;
+      nome: string;
+      instituicao: string;
+      codigo_rubrica: string | null;
+      valor_parcela: number;
+      parcela_atual: number;
+      total_parcelas: number;
+      juros_mensal_bps: number;
+      saldo_devedor_manual: number | null;
+      ultima_competencia: string | null;
+      ativo: number;
+      observacao: string | null;
+      created_at: string;
+    }>;
+
+    const consignados = consignadosRows.map((r) =>
+      enriquecerConsignado(
+        {
+          id: r.id,
+          nome: r.nome,
+          instituicao: r.instituicao,
+          codigoRubrica: r.codigo_rubrica,
+          valorParcela: r.valor_parcela,
+          parcelaAtual: r.parcela_atual,
+          totalParcelas: r.total_parcelas,
+          jurosMensalBps: r.juros_mensal_bps,
+          saldoDevedorManual: r.saldo_devedor_manual,
+          ultimaCompetencia: r.ultima_competencia,
+          ativo: r.ativo === 1,
+          observacao: r.observacao,
+          createdAt: r.created_at,
+        },
+        hoje.slice(0, 7)
+      )
+    );
+
     return consolidarDividasComDerivadas({
       manuais,
       contasComSaldo,
       cartoes,
       faturasComTotais,
+      consignados,
       hoje,
     });
   }

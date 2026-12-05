@@ -79,6 +79,7 @@ export const editarCartaoSchema = criarCartaoSchema.extend({
 });
 
 export const criarCategoriaSchema = z.object({
+  parentId: z.string().min(1).nullable().optional(),
   nome: z.string().trim().min(1, 'Informe o nome da categoria').max(50, 'Nome muito longo'),
   tipo: z.enum(['receita', 'despesa']),
   icone: z.string().trim().min(1).max(40).default('circle-dot'),
@@ -209,6 +210,7 @@ export const salvarCredenciaisGoogleSchema = z.object({
 export const tipoDividaSchema = z.enum([
   'rotativo',
   'cheque_especial',
+  'consignado',
   'emprestimo',
   'financiamento',
   'outro',
@@ -261,4 +263,63 @@ export const aplicarCortesLimitesSchema = z.array(
     novoLimiteCentavos: z.number().int().min(0).max(999_999_999_99),
   })
 );
+
+// ==================== CONTRACHEQUE (OLERITE) E CONSIGNADOS ====================
+
+export const naturezaRubricaSchema = z.enum([
+  'provento',
+  'desconto_oficial',
+  'consignado',
+  'outro_desconto',
+]);
+
+export const criarConsignadoSchema = z.object({
+  nome: z.string().trim().min(1, 'Informe o nome do consignado').max(90),
+  instituicao: z.string().trim().max(60).default(''),
+  codigoRubrica: z.string().trim().max(30).nullable().optional(),
+  valorParcela: centavosPositivosSchema,
+  parcelaAtual: z.number().int().min(0).max(240),
+  totalParcelas: z.number().int().min(1).max(240),
+  jurosMensalBps: z.number().int().min(0).max(15000).default(180),
+  saldoDevedorManual: centavosPositivosSchema.nullable().optional(),
+  ultimaCompetencia: mesRefSchema.nullable().optional(),
+  observacao: z.string().trim().max(300).nullable().optional(),
+});
+
+export const editarConsignadoSchema = criarConsignadoSchema.extend({
+  id: z.string().min(1),
+  ativo: z.boolean().optional(),
+});
+
+export const quitarAmortizarConsignadoSchema = z.object({
+  id: z.string().min(1),
+  modo: z.enum(['quitar_total', 'amortizar_parcelas']),
+  parcelasAbatidas: z.number().int().min(1).max(240).optional(),
+  valorPagoCentavos: centavosPositivosSchema.optional(),
+  contaDebitoId: z.string().min(1).nullable().optional(),
+  dataPagamento: dataIsoSchema.optional(),
+});
+
+export const confirmarContrachequeSchema = z.object({
+  competencia: mesRefSchema,
+  dataRecebimento: dataIsoSchema,
+  orgaoEmpregador: z.string().trim().max(90).default(''),
+  nomeArquivo: z.string().trim().max(180).nullable().optional(),
+  contaDestinoId: z.string().min(1).nullable(),
+  lancarLiquidoNaConta: z.boolean().default(true),
+  atualizarRendaReferencia: z.boolean().default(true),
+  itens: z
+    .array(
+      z.object({
+        codigo: z.string().trim().max(30).nullable(),
+        descricao: z.string().trim().min(1).max(120),
+        natureza: naturezaRubricaSchema,
+        valor: centavosPositivosSchema,
+        parcelaAtual: z.number().int().min(0).max(240).nullable(),
+        totalParcelas: z.number().int().min(1).max(240).nullable(),
+        consignadoVinculadoId: z.string().min(1).nullable(),
+      })
+    )
+    .min(1, 'Adicione ao menos um item ao contracheque.'),
+});
 

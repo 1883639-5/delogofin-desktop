@@ -3,6 +3,7 @@ import type { ClassificacaoGasto, TermometroMes } from './tipos';
 export type TipoDivida =
   | 'rotativo'
   | 'cheque_especial'
+  | 'consignado'
   | 'emprestimo'
   | 'financiamento'
   | 'outro';

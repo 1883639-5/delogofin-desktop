@@ -346,12 +346,15 @@ describe('Termômetro do mês', () => {
 });
 
 describe('Bloqueio de exclusão, extrato e categorias padrão', () => {
-  it('possui exatamente as 28 categorias padrão', () => {
-    expect(CATEGORIAS_PADRAO).toHaveLength(28);
-    expect(CATEGORIAS_PADRAO.filter((c) => c.classificacao === 'essencial')).toHaveLength(7);
-    expect(CATEGORIAS_PADRAO.filter((c) => c.classificacao === 'ajustavel')).toHaveLength(9);
-    expect(CATEGORIAS_PADRAO.filter((c) => c.classificacao === 'superfluo')).toHaveLength(5);
-    expect(CATEGORIAS_PADRAO.filter((c) => c.tipo === 'receita')).toHaveLength(7);
+  it('possui a árvore padrão de categorias principais, subcategorias e receitas (v2)', () => {
+    const despesasRaiz = CATEGORIAS_PADRAO.filter((c) => c.tipo === 'despesa' && c.parentId === null);
+    const subcategorias = CATEGORIAS_PADRAO.filter((c) => c.parentId !== null);
+    const receitas = CATEGORIAS_PADRAO.filter((c) => c.tipo === 'receita');
+
+    expect(despesasRaiz).toHaveLength(10);
+    expect(subcategorias.length).toBeGreaterThanOrEqual(30);
+    expect(receitas).toHaveLength(7);
+    expect(CATEGORIAS_PADRAO.some((c) => c.id === 'sub-outras-faturas')).toBe(true);
   });
 
   it('bloqueia exclusão de conta e cartão quando há pagamento de fatura ou transferência', () => {

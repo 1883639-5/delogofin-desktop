@@ -6,6 +6,7 @@ import type {
   LancamentoEnriquecido,
 } from '@/compartilhado/tipos';
 import type { Divida } from '@/compartilhado/tiposConsultor';
+import { formatarRotaCategoria } from './categoriasPadrao';
 import { montarDataComDiaAjustado, pad2 } from './datas';
 
 export type TipoFiltroEstatistica =
@@ -179,12 +180,19 @@ export function calcularEstatisticasAnuais(params: {
       if (l.mesAtribuido !== mesReferencia) continue;
       if (l.tipo === 'receita') {
         receitas += l.valor;
-        if (l.categoriaId && l.categoriaId in porCategoria) {
-          porCategoria[l.categoriaId] += l.valor;
+        if (l.categoriaId) {
+          const catLanc = catsMap.get(l.categoriaId);
+          if (l.categoriaId in porCategoria) {
+            porCategoria[l.categoriaId] += l.valor;
+          }
+          if (catLanc?.parentId && catLanc.parentId in porCategoria) {
+            porCategoria[catLanc.parentId] += l.valor;
+          }
         }
       } else if (l.tipo === 'despesa') {
         despesasBrutas += l.valor;
         if (l.categoriaId) {
+          const catLanc = catsMap.get(l.categoriaId);
           somaCategoriaAno.set(
             l.categoriaId,
             (somaCategoriaAno.get(l.categoriaId) ?? 0) + l.valor
@@ -192,10 +200,14 @@ export function calcularEstatisticasAnuais(params: {
           if (l.categoriaId in porCategoria) {
             porCategoria[l.categoriaId] += l.valor;
           }
+          if (catLanc?.parentId && catLanc.parentId in porCategoria) {
+            porCategoria[catLanc.parentId] += l.valor;
+          }
         }
       } else if (l.tipo === 'estorno') {
         estornos += l.valor;
         if (l.categoriaId) {
+          const catLanc = catsMap.get(l.categoriaId);
           somaCategoriaAno.set(
             l.categoriaId,
             (somaCategoriaAno.get(l.categoriaId) ?? 0) - l.valor
@@ -204,6 +216,12 @@ export function calcularEstatisticasAnuais(params: {
             porCategoria[l.categoriaId] = Math.max(
               0,
               porCategoria[l.categoriaId] - l.valor
+            );
+          }
+          if (catLanc?.parentId && catLanc.parentId in porCategoria) {
+            porCategoria[catLanc.parentId] = Math.max(
+              0,
+              porCategoria[catLanc.parentId] - l.valor
             );
           }
         }
@@ -240,7 +258,7 @@ export function calcularEstatisticasAnuais(params: {
     if (!cat) continue;
     rankingCategorias.push({
       categoriaId: cid,
-      nome: cat.nome,
+      nome: formatarRotaCategoria(cat, catsMap),
       cor: cat.cor,
       classificacao: cat.classificacao,
       totalAno,
@@ -254,7 +272,7 @@ export function calcularEstatisticasAnuais(params: {
   const categoriasComparadas = categoriasIds
     .map((id) => catsMap.get(id))
     .filter((c): c is Categoria => Boolean(c))
-    .map((c) => ({ id: c.id, nome: c.nome, cor: c.cor }));
+    .map((c) => ({ id: c.id, nome: formatarRotaCategoria(c, catsMap), cor: c.cor }));
 
   return {
     ano,
@@ -282,14 +300,18 @@ export function calcularLimitesCategoriasMes(params: {
   lancamentos: LancamentoEnriquecido[];
 }): LimiteCategoriaStatus[] {
   const { mesReferencia, categorias, lancamentos } = params;
+  const catsMap = new Map(categorias.map((c) => [c.id, c]));
   const gastoPorCat = new Map<string, number>();
 
   for (const l of lancamentos) {
     if (l.mesAtribuido !== mesReferencia || !l.categoriaId) continue;
-    if (l.tipo === 'despesa') {
-      gastoPorCat.set(l.categoriaId, (gastoPorCat.get(l.categoriaId) ?? 0) + l.valor);
-    } else if (l.tipo === 'estorno') {
-      gastoPorCat.set(l.categoriaId, (gastoPorCat.get(l.categoriaId) ?? 0) - l.valor);
+    const cat = catsMap.get(l.categoriaId);
+    const delta = l.tipo === 'despesa' ? l.valor : l.tipo === 'estorno' ? -l.valor : 0;
+    if (delta === 0) continue;
+
+    gastoPorCat.set(l.categoriaId, (gastoPorCat.get(l.categoriaId) ?? 0) + delta);
+    if (cat?.parentId) {
+      gastoPorCat.set(cat.parentId, (gastoPorCat.get(cat.parentId) ?? 0) + delta);
     }
   }
 
@@ -309,7 +331,7 @@ export function calcularLimitesCategoriasMes(params: {
 
       return {
         categoriaId: c.id,
-        nome: c.nome,
+        nome: formatarRotaCategoria(c, catsMap),
         cor: c.cor,
         classificacao: c.classificacao,
         limiteMensal,

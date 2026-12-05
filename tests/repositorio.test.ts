@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import Database from 'better-sqlite3';
+import { CATEGORIAS_PADRAO } from '@/dominio/categoriasPadrao';
 import { RepositorioDelogoFin } from '@/main/db/repositorio';
 
 function criarRepoEmMemoria(dataIso = '2026-12-10T15:00:00.000Z') {
@@ -13,13 +15,74 @@ function criarRepoEmMemoria(dataIso = '2026-12-10T15:00:00.000Z') {
 }
 
 describe('Repositório SQLite — Critérios de aceite end-to-end', () => {
-  it('semeia 28 categorias padrão e perfil único com provedor Gemini', () => {
+  it('semeia árvore de categorias e subcategorias padrão (v2), permite criar/editar subcategorias e migra banco v1 sem perda', () => {
     const { repo } = criarRepoEmMemoria();
-    expect(repo.listarCategorias()).toHaveLength(28);
+    const cats = repo.listarCategorias();
+    expect(cats).toHaveLength(CATEGORIAS_PADRAO.length);
+    expect(cats.some((c) => c.id === 'sub-outras-faturas' && c.parentId === 'cat-financeiro')).toBe(true);
+    expect(cats.some((c) => c.id === 'sub-cafezinhos' && c.parentId === 'cat-alimentacao')).toBe(true);
+
+    // Permite editar categoria padrão e criar nova subcategoria com nome "Outros" em outro grupo
+    const editada = repo.editarCategoria({
+      id: 'cat-mercado',
+      nome: 'Supermercado & Feira',
+      tipo: 'despesa',
+      icone: 'shopping-cart',
+      cor: '#1F6F5C',
+      classificacao: 'essencial',
+      limiteMensal: 120000,
+    });
+    expect(editada.nome).toBe('Supermercado & Feira');
+    expect(editada.limiteMensal).toBe(120000);
+
+    const novaSub = repo.criarCategoria({
+      parentId: 'cat-saude',
+      nome: 'Outros',
+      tipo: 'despesa',
+      icone: 'pill',
+      cor: '#2D8A6B',
+      classificacao: 'essencial',
+    });
+    expect(novaSub.parentId).toBe('cat-saude');
+
     const cfg = repo.obterConfig();
     expect(cfg.provedorIa).toBe('gemini');
     expect(cfg.tomIa).toBe('rigido');
     repo.fechar();
+
+    // Testa migração não-destrutiva v1 -> v2 preservando lançamentos existentes
+    const dbV1 = new Database(':memory:');
+    dbV1.exec(`
+      CREATE TABLE configuracoes (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, renda_referencia INTEGER NOT NULL DEFAULT 0, tema TEXT NOT NULL DEFAULT 'sistema', tom_ia TEXT NOT NULL DEFAULT 'rigido', provedor_ia TEXT NOT NULL DEFAULT 'gemini', limite_mensal_ia_usd_cents INTEGER NOT NULL DEFAULT 300, nome_dispositivo TEXT NOT NULL, device_id TEXT NOT NULL, ultima_versao_sync INTEGER NOT NULL DEFAULT 0, ultimo_hash_sync TEXT, ultima_sync_em TEXT, alteracoes_pendentes INTEGER NOT NULL DEFAULT 0);
+      INSERT INTO configuracoes (id, nome, nome_dispositivo, device_id) VALUES (1, 'Jefferson', 'PC', 'dev-1');
+      CREATE TABLE contas (id TEXT PRIMARY KEY, nome TEXT NOT NULL, banco TEXT NOT NULL, tipo TEXT NOT NULL, saldo_inicial INTEGER NOT NULL DEFAULT 0, data_saldo_inicial TEXT NOT NULL, saldo_conferido_em TEXT NOT NULL, created_at TEXT NOT NULL);
+      INSERT INTO contas VALUES ('c-cx', 'Caixa', 'caixa', 'corrente', 100000, '2026-12-01', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+      CREATE TABLE cartoes (id TEXT PRIMARY KEY, nome TEXT NOT NULL, banco TEXT NOT NULL, bandeira TEXT NOT NULL, limite INTEGER NOT NULL, dia_fechamento INTEGER NOT NULL, dia_vencimento INTEGER NOT NULL, conta_pagamento_id TEXT, created_at TEXT NOT NULL);
+      CREATE TABLE faturas (id TEXT PRIMARY KEY, cartao_id TEXT NOT NULL, mes_referencia TEXT NOT NULL, fechamento TEXT NOT NULL, vencimento TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL);
+      CREATE TABLE categorias (id TEXT PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, icone TEXT NOT NULL, cor TEXT NOT NULL, classificacao TEXT, limite_mensal INTEGER, padrao INTEGER NOT NULL DEFAULT 1, UNIQUE (tipo, nome));
+      INSERT INTO categorias VALUES ('cat-restaurantes', 'Restaurantes', 'despesa', 'utensils', '#D48A27', 'ajustavel', 50000, 1);
+      CREATE TABLE recorrencias (id TEXT PRIMARY KEY, descricao TEXT NOT NULL, valor INTEGER NOT NULL, tipo TEXT NOT NULL, categoria_id TEXT, conta_id TEXT, cartao_id TEXT, dia_do_mes INTEGER NOT NULL, inicio TEXT NOT NULL, duracao TEXT NOT NULL, gerado_ate TEXT, ativa INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+      CREATE TABLE grupos_parcelas (id TEXT PRIMARY KEY, descricao TEXT NOT NULL, valor_total INTEGER NOT NULL, total_parcelas INTEGER NOT NULL, cartao_id TEXT NOT NULL, created_at TEXT NOT NULL);
+      CREATE TABLE lotes_importacao (id TEXT PRIMARY KEY, nome_arquivo TEXT NOT NULL, tipo TEXT NOT NULL, banco TEXT NOT NULL, importado_em TEXT NOT NULL, total_linhas INTEGER NOT NULL DEFAULT 0, resumo_json TEXT);
+      CREATE TABLE lancamentos (id TEXT PRIMARY KEY, data TEXT NOT NULL, descricao TEXT NOT NULL, valor INTEGER NOT NULL, tipo TEXT NOT NULL, conta_id TEXT, cartao_id TEXT, conta_destino_id TEXT, fatura_id TEXT, categoria_id TEXT, classificacao TEXT, status TEXT NOT NULL, fonte TEXT NOT NULL, grupo_parcelas_id TEXT, parcela_numero INTEGER, parcela_total INTEGER, recorrencia_id TEXT, fitid_banco TEXT, lote_importacao_id TEXT, observacao TEXT, created_at TEXT NOT NULL);
+      INSERT INTO lancamentos (id, data, descricao, valor, tipo, conta_id, categoria_id, classificacao, status, fonte, created_at)
+      VALUES ('l-v1', '2026-12-03', 'Almoço', 4500, 'despesa', 'c-cx', 'cat-restaurantes', 'ajustavel', 'confirmado', 'manual', '2026-12-03T12:00:00Z');
+      CREATE TABLE modelos_csv (id TEXT PRIMARY KEY, banco TEXT NOT NULL, nome TEXT NOT NULL, separador TEXT NOT NULL, mapa_colunas_json TEXT NOT NULL, created_at TEXT NOT NULL);
+      CREATE TABLE regras_estabelecimento (id TEXT PRIMARY KEY, padrao_normalizado TEXT NOT NULL UNIQUE, categoria_id TEXT NOT NULL, classificacao TEXT, created_at TEXT NOT NULL);
+      CREATE TABLE dividas (id TEXT PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, saldo INTEGER NOT NULL, juros_mensal_bps INTEGER NOT NULL DEFAULT 0, pagamento_minimo INTEGER NOT NULL DEFAULT 0, dia_vencimento INTEGER, recorrencia_id TEXT, ativa INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+      CREATE TABLE metas (id TEXT PRIMARY KEY, nome TEXT NOT NULL, valor_alvo INTEGER NOT NULL, valor_atual INTEGER NOT NULL DEFAULT 0, prazo TEXT, created_at TEXT NOT NULL);
+      CREATE TABLE analises_ia (id TEXT PRIMARY KEY, mes_referencia TEXT NOT NULL, tipo TEXT NOT NULL, provedor TEXT NOT NULL, modelo TEXT NOT NULL, entrada_json TEXT NOT NULL, saida_json TEXT NOT NULL, custo_usd_cents REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+      CREATE TABLE uso_ia (id TEXT PRIMARY KEY, mes_referencia TEXT NOT NULL, provedor TEXT NOT NULL, modelo TEXT NOT NULL, finalidade TEXT NOT NULL, tokens_entrada INTEGER NOT NULL DEFAULT 0, tokens_saida INTEGER NOT NULL DEFAULT 0, custo_usd_cents REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+      PRAGMA user_version = 1;
+    `);
+
+    const repoMigrado = new RepositorioDelogoFin(dbV1);
+    const lancMigrado = repoMigrado.listarLancamentosEnriquecidos()[0];
+    expect(lancMigrado.id).toBe('l-v1');
+    expect(lancMigrado.categoriaId).toBe('sub-comer-fora');
+    expect(lancMigrado.categoriaNome).toBe('Alimentação › Comer fora');
+    expect(repoMigrado.obterCategoria('sub-comer-fora')?.limiteMensal).toBe(50000);
+    repoMigrado.fechar();
   });
 
   it('compra de R$ 189,90 em 10/12 no cartão (fecha 28, vence 5) cai na fatura de janeiro', () => {
@@ -40,7 +103,7 @@ describe('Repositório SQLite — Critérios de aceite end-to-end', () => {
       valor: 18990,
       data: '2026-12-10',
       cartaoId: cc.id,
-      categoriaId: 'cat-compras-online',
+      categoriaId: 'sub-eletronicos',
       parcelas: 1,
     });
 
@@ -73,7 +136,7 @@ describe('Repositório SQLite — Critérios de aceite end-to-end', () => {
       valor: 389900,
       data: '2026-12-10',
       cartaoId: cc.id,
-      categoriaId: 'cat-compras-online',
+      categoriaId: 'sub-eletronicos',
       parcelas: 10,
     });
 
@@ -108,7 +171,7 @@ describe('Repositório SQLite — Critérios de aceite end-to-end', () => {
       valor: 11990,
       data: '2026-12-10',
       contaId: conta.id,
-      categoriaId: 'cat-contas-casa',
+      categoriaId: 'sub-internet',
       repetir: true,
       duracaoRecorrencia: '12',
     });
@@ -123,7 +186,7 @@ describe('Repositório SQLite — Critérios de aceite end-to-end', () => {
       descricao: 'Internet fibra',
       valor: 12990,
       data: marco.data,
-      categoriaId: 'cat-contas-casa',
+      categoriaId: 'sub-internet',
       escopo: 'este_e_proximos',
     });
 
