@@ -14,14 +14,27 @@ import { formatarMoeda } from '@/dominio/dinheiro';
 import type { RepositorioDelogoFin } from '@/main/db/repositorio';
 import type { CofreCredenciais } from '@/main/seguranca/cofre';
 
-// Modelo econômico e rápido para leitura de PDF e categorização (Pay-as-you-go)
-export const MODELO_GEMINI_RAPIDO = 'gemini-2.5-flash';
-export const MODELO_GEMINI_CONSULTOR = 'gemini-2.5-pro';
+// Modelos atuais da família Gemini 3.5 / 3.6 (Pay-as-you-go) com cadeia de fallback resiliente
+export const MODELO_GEMINI_RAPIDO = 'gemini-3.5-flash-lite';
+export const MODELO_GEMINI_CONSULTOR = 'gemini-3.6-flash';
+
+const CADEIA_MODELOS_RAPIDOS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+] as const;
+
+const CADEIA_MODELOS_CONSULTOR = [
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+] as const;
 
 // Tabela conservadora de custo por 1M de tokens (em centavos de dólar)
 const PRECO_POR_MILHAO_USD_CENTS: Record<string, { entrada: number; saida: number }> = {
-  'gemini-2.5-flash': { entrada: 30, saida: 250 }, // US$ 0.30 / 1M in, US$ 2.50 / 1M out
-  'gemini-2.5-pro': { entrada: 125, saida: 1000 }, // US$ 1.25 / 1M in, US$ 10.00 / 1M out
+  'gemini-3.5-flash-lite': { entrada: 10, saida: 40 }, // US$ 0.10 / 1M in, US$ 0.40 / 1M out
+  'gemini-3.5-flash': { entrada: 30, saida: 250 },
+  'gemini-3.6-flash': { entrada: 30, saida: 250 },
 };
 
 export function estimarCustoGeminiUsdCents(
@@ -36,11 +49,16 @@ export function estimarCustoGeminiUsdCents(
   return Math.round(custo * 10000) / 10000;
 }
 
+const dataIsoOpcionalSchema = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional()
+);
+
 const faturaPdfExtraidaSchema = z.object({
-  fechamento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  fechamento: dataIsoOpcionalSchema,
+  vencimento: dataIsoOpcionalSchema,
   totalFaturaCentavos: z.number().int().nonnegative().nullable().optional(),
-  saldoAnteriorCentavos: z.number().int().optional().default(0),
+  saldoAnteriorCentavos: z.number().int().nullable().optional().transform((v) => v ?? 0),
   itens: z.array(
     z.object({
       data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -252,6 +270,25 @@ function instrucaoTom(tom: TomIA): string {
     : 'TOM: Consultor financeiro objetivo, claro e prático em português do Brasil.';
 }
 
+function limparTextoJson(bruto: string): string {
+  const t = bruto.trim();
+  if (t.startsWith('```')) {
+    return t.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  }
+  return t;
+}
+
+function erroModeloIndisponivel(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    /\b404\b/.test(msg) ||
+    /NOT_FOUND/i.test(msg) ||
+    /no longer available/i.test(msg) ||
+    /is not found for API version/i.test(msg) ||
+    /not supported for generateContent/i.test(msg)
+  );
+}
+
 /**
  * Cliente Google Gemini (Pay-as-you-go) rodando exclusivamente no Main Process.
  * Controla teto mensal de gasto em `uso_ia` e garante saída JSON estruturada validada com Zod.
@@ -259,6 +296,8 @@ function instrucaoTom(tom: TomIA): string {
 export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
   private cofre: CofreCredenciais;
   private getRepo: () => RepositorioDelogoFin;
+  private modeloRapidoResolvido: string | null = null;
+  private modeloConsultorResolvido: string | null = null;
 
   constructor(cofre: CofreCredenciais, getRepo: () => RepositorioDelogoFin) {
     this.cofre = cofre;
@@ -331,6 +370,83 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
     return custoUsdCents;
   }
 
+  private async descobrirModeloAtivoNaConta(ai: GoogleGenAI): Promise<string | null> {
+    try {
+      const pager = await ai.models.list();
+      const nomes: string[] = [];
+      for await (const m of pager) {
+        const nome = (m.name ?? '').replace(/^models\//, '');
+        const acoes = m.supportedActions ?? [];
+        if (
+          nome.startsWith('gemini-') &&
+          (acoes.length === 0 || acoes.includes('generateContent')) &&
+          !/embedding|imagen|veo|tts|aqa|audio|live/i.test(nome)
+        ) {
+          nomes.push(nome);
+        }
+      }
+      // Prioriza flash-lite / flash da geração mais nova disponível na chave do usuário
+      return (
+        nomes.find((n) => n.includes('3.5-flash-lite')) ??
+        nomes.find((n) => n.includes('flash-lite')) ??
+        nomes.find((n) => n.includes('flash')) ??
+        nomes[0] ??
+        null
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  private async gerarConteudoComFallback(
+    ai: GoogleGenAI,
+    perfil: 'rapido' | 'consultor',
+    montarParams: (modelo: string) => Parameters<GoogleGenAI['models']['generateContent']>[0]
+  ) {
+    const cacheAtual =
+      perfil === 'rapido' ? this.modeloRapidoResolvido : this.modeloConsultorResolvido;
+    const cadeiaBase =
+      perfil === 'rapido' ? [...CADEIA_MODELOS_RAPIDOS] : [...CADEIA_MODELOS_CONSULTOR];
+    const candidatos = cacheAtual
+      ? [cacheAtual, ...cadeiaBase.filter((m) => m !== cacheAtual)]
+      : cadeiaBase;
+
+    let ultimoErro: unknown = null;
+
+    for (const modelo of candidatos) {
+      try {
+        const response = await ai.models.generateContent(montarParams(modelo));
+        if (perfil === 'rapido') {
+          this.modeloRapidoResolvido = modelo;
+        } else {
+          this.modeloConsultorResolvido = modelo;
+        }
+        return { response, modeloUsado: modelo };
+      } catch (err) {
+        ultimoErro = err;
+        if (!erroModeloIndisponivel(err)) {
+          throw err;
+        }
+      }
+    }
+
+    // Última linha de defesa: descobre dinamicamente via API qual modelo Gemini está ativo nesta chave
+    const descoberto = await this.descobrirModeloAtivoNaConta(ai);
+    if (descoberto && !candidatos.includes(descoberto)) {
+      const response = await ai.models.generateContent(montarParams(descoberto));
+      if (perfil === 'rapido') {
+        this.modeloRapidoResolvido = descoberto;
+      } else {
+        this.modeloConsultorResolvido = descoberto;
+      }
+      return { response, modeloUsado: descoberto };
+    }
+
+    throw ultimoErro instanceof Error
+      ? ultimoErro
+      : new Error('Nenhum modelo Gemini compatível foi encontrado para esta chave de API.');
+  }
+
   public async extrairFaturaPdf(
     textoAnonimizado: string,
     mesReferenciaDica?: string
@@ -358,43 +474,47 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       textoAnonimizado.slice(0, 90_000),
     ].join('\n');
 
-    const response = await ai.models.generateContent({
-      model: MODELO_GEMINI_RAPIDO,
-      contents: prompt,
-      config: {
-        temperature: 0,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            fechamento: { type: Type.STRING, nullable: true },
-            vencimento: { type: Type.STRING, nullable: true },
-            totalFaturaCentavos: { type: Type.INTEGER, nullable: true },
-            saldoAnteriorCentavos: { type: Type.INTEGER },
-            itens: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  data: { type: Type.STRING },
-                  descricao: { type: Type.STRING },
-                  valorCentavos: { type: Type.INTEGER },
-                  tipo: { type: Type.STRING },
-                  parcelaNumero: { type: Type.INTEGER, nullable: true },
-                  parcelaTotal: { type: Type.INTEGER, nullable: true },
+    const { response, modeloUsado } = await this.gerarConteudoComFallback(
+      ai,
+      'rapido',
+      (modelo) => ({
+        model: modelo,
+        contents: prompt,
+        config: {
+          temperature: 0,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              fechamento: { type: Type.STRING, nullable: true },
+              vencimento: { type: Type.STRING, nullable: true },
+              totalFaturaCentavos: { type: Type.INTEGER, nullable: true },
+              saldoAnteriorCentavos: { type: Type.INTEGER },
+              itens: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    data: { type: Type.STRING },
+                    descricao: { type: Type.STRING },
+                    valorCentavos: { type: Type.INTEGER },
+                    tipo: { type: Type.STRING },
+                    parcelaNumero: { type: Type.INTEGER, nullable: true },
+                    parcelaTotal: { type: Type.INTEGER, nullable: true },
+                  },
+                  required: ['data', 'descricao', 'valorCentavos', 'tipo'],
                 },
-                required: ['data', 'descricao', 'valorCentavos', 'tipo'],
               },
             },
+            required: ['itens'],
           },
-          required: ['itens'],
         },
-      },
-    });
+      })
+    );
 
     const usage = response.usageMetadata;
     const custoUsdCents = this.registrarUso(
-      MODELO_GEMINI_RAPIDO,
+      modeloUsado,
       'extracao_fatura_pdf',
       usage?.promptTokenCount ?? 0,
       usage?.candidatesTokenCount ?? 0
@@ -405,7 +525,7 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       throw new Error('O Gemini não retornou dados estruturados para esta fatura PDF.');
     }
 
-    const dados = faturaPdfExtraidaSchema.parse(JSON.parse(textoResp));
+    const dados = faturaPdfExtraidaSchema.parse(JSON.parse(limparTextoJson(textoResp)));
     return { dados, custoUsdCents };
   }
 
@@ -434,44 +554,48 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       textoAnonimizado.slice(0, 90_000),
     ].join('\n');
 
-    const response = await ai.models.generateContent({
-      model: MODELO_GEMINI_RAPIDO,
-      contents: prompt,
-      config: {
-        temperature: 0,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            competencia: { type: Type.STRING, nullable: true },
-            orgaoEmpregador: { type: Type.STRING, nullable: true },
-            brutoCentavos: { type: Type.INTEGER, nullable: true },
-            descontosCentavos: { type: Type.INTEGER, nullable: true },
-            liquidoCentavos: { type: Type.INTEGER, nullable: true },
-            itens: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  codigo: { type: Type.STRING, nullable: true },
-                  descricao: { type: Type.STRING },
-                  natureza: { type: Type.STRING },
-                  valorCentavos: { type: Type.INTEGER },
-                  parcelaAtual: { type: Type.INTEGER, nullable: true },
-                  totalParcelas: { type: Type.INTEGER, nullable: true },
+    const { response, modeloUsado } = await this.gerarConteudoComFallback(
+      ai,
+      'rapido',
+      (modelo) => ({
+        model: modelo,
+        contents: prompt,
+        config: {
+          temperature: 0,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              competencia: { type: Type.STRING, nullable: true },
+              orgaoEmpregador: { type: Type.STRING, nullable: true },
+              brutoCentavos: { type: Type.INTEGER, nullable: true },
+              descontosCentavos: { type: Type.INTEGER, nullable: true },
+              liquidoCentavos: { type: Type.INTEGER, nullable: true },
+              itens: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    codigo: { type: Type.STRING, nullable: true },
+                    descricao: { type: Type.STRING },
+                    natureza: { type: Type.STRING },
+                    valorCentavos: { type: Type.INTEGER },
+                    parcelaAtual: { type: Type.INTEGER, nullable: true },
+                    totalParcelas: { type: Type.INTEGER, nullable: true },
+                  },
+                  required: ['descricao', 'natureza', 'valorCentavos'],
                 },
-                required: ['descricao', 'natureza', 'valorCentavos'],
               },
             },
+            required: ['itens'],
           },
-          required: ['itens'],
         },
-      },
-    });
+      })
+    );
 
     const usage = response.usageMetadata;
     const custoUsdCents = this.registrarUso(
-      MODELO_GEMINI_RAPIDO,
+      modeloUsado,
       'extracao_contracheque_pdf',
       usage?.promptTokenCount ?? 0,
       usage?.candidatesTokenCount ?? 0
@@ -482,7 +606,7 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       throw new Error('O Gemini não retornou dados estruturados para este contracheque.');
     }
 
-    const dados = contrachequePdfExtraidoSchema.parse(JSON.parse(textoResp));
+    const dados = contrachequePdfExtraidoSchema.parse(JSON.parse(limparTextoJson(textoResp)));
     return { dados, custoUsdCents };
   }
 
@@ -518,36 +642,40 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       listaItens,
     ].join('\n');
 
-    const response = await ai.models.generateContent({
-      model: MODELO_GEMINI_RAPIDO,
-      contents: prompt,
-      config: {
-        temperature: 0,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            sugestoes: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  indice: { type: Type.INTEGER },
-                  categoriaId: { type: Type.STRING, nullable: true },
-                  confianca: { type: Type.STRING },
+    const { response, modeloUsado } = await this.gerarConteudoComFallback(
+      ai,
+      'rapido',
+      (modelo) => ({
+        model: modelo,
+        contents: prompt,
+        config: {
+          temperature: 0,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              sugestoes: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    indice: { type: Type.INTEGER },
+                    categoriaId: { type: Type.STRING, nullable: true },
+                    confianca: { type: Type.STRING },
+                  },
+                  required: ['indice', 'confianca'],
                 },
-                required: ['indice', 'confianca'],
               },
             },
+            required: ['sugestoes'],
           },
-          required: ['sugestoes'],
         },
-      },
-    });
+      })
+    );
 
     const usage = response.usageMetadata;
     const custoUsdCents = this.registrarUso(
-      MODELO_GEMINI_RAPIDO,
+      modeloUsado,
       'sugestao_categorias',
       usage?.promptTokenCount ?? 0,
       usage?.candidatesTokenCount ?? 0
@@ -558,7 +686,7 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       return { mapa, custoUsdCents };
     }
 
-    const parsed = sugestoesCategoriasSchema.parse(JSON.parse(textoResp));
+    const parsed = sugestoesCategoriasSchema.parse(JSON.parse(limparTextoJson(textoResp)));
     const itensPorIndice = new Map(itens.map((i) => [i.indice, i]));
 
     for (const s of parsed.sugestoes) {
@@ -591,58 +719,62 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       resumirSnapshotParaPrompt(snapshot),
     ].join('\n');
 
-    const response = await ai.models.generateContent({
-      model: MODELO_GEMINI_CONSULTOR,
-      contents: prompt,
-      config: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            vereditoCurto: { type: Type.STRING },
-            diagnosticoDetalhado: { type: Type.STRING },
-            alertasPrioritarios: { type: Type.ARRAY, items: { type: Type.STRING } },
-            cortes: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  categoriaId: { type: Type.STRING },
-                  percentualReducao: { type: Type.INTEGER },
-                  motivo: { type: Type.STRING },
+    const { response, modeloUsado } = await this.gerarConteudoComFallback(
+      ai,
+      'consultor',
+      (modelo) => ({
+        model: modelo,
+        contents: prompt,
+        config: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              vereditoCurto: { type: Type.STRING },
+              diagnosticoDetalhado: { type: Type.STRING },
+              alertasPrioritarios: { type: Type.ARRAY, items: { type: Type.STRING } },
+              cortes: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    categoriaId: { type: Type.STRING },
+                    percentualReducao: { type: Type.INTEGER },
+                    motivo: { type: Type.STRING },
+                  },
+                  required: ['categoriaId', 'percentualReducao', 'motivo'],
                 },
-                required: ['categoriaId', 'percentualReducao', 'motivo'],
               },
-            },
-            ordemPagamentoDividas: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  dividaId: { type: Type.STRING },
-                  motivo: { type: Type.STRING },
+              ordemPagamentoDividas: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    dividaId: { type: Type.STRING },
+                    motivo: { type: Type.STRING },
+                  },
+                  required: ['dividaId', 'motivo'],
                 },
-                required: ['dividaId', 'motivo'],
               },
+              acoesImediatas: { type: Type.ARRAY, items: { type: Type.STRING } },
             },
-            acoesImediatas: { type: Type.ARRAY, items: { type: Type.STRING } },
+            required: [
+              'vereditoCurto',
+              'diagnosticoDetalhado',
+              'alertasPrioritarios',
+              'cortes',
+              'ordemPagamentoDividas',
+              'acoesImediatas',
+            ],
           },
-          required: [
-            'vereditoCurto',
-            'diagnosticoDetalhado',
-            'alertasPrioritarios',
-            'cortes',
-            'ordemPagamentoDividas',
-            'acoesImediatas',
-          ],
         },
-      },
-    });
+      })
+    );
 
     const usage = response.usageMetadata;
     const custoUsdCents = this.registrarUso(
-      MODELO_GEMINI_CONSULTOR,
+      modeloUsado,
       'diagnostico_mensal',
       usage?.promptTokenCount ?? 0,
       usage?.candidatesTokenCount ?? 0
@@ -652,8 +784,8 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       throw new Error('O Gemini não retornou o diagnóstico estruturado.');
     }
 
-    const dados = diagnosticoBrutoSchema.parse(JSON.parse(response.text));
-    return { dados, modelo: MODELO_GEMINI_CONSULTOR, custoUsdCents };
+    const dados = diagnosticoBrutoSchema.parse(JSON.parse(limparTextoJson(response.text)));
+    return { dados, modelo: modeloUsado, custoUsdCents };
   }
 
   public async gerarPlanoAlocacao(
@@ -682,66 +814,70 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       .filter(Boolean)
       .join('\n');
 
-    const response = await ai.models.generateContent({
-      model: MODELO_GEMINI_CONSULTOR,
-      contents: prompt,
-      config: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            resumoEstrategia: { type: Type.STRING },
-            pagarAgora: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  compromissoId: { type: Type.STRING },
-                  motivo: { type: Type.STRING },
+    const { response, modeloUsado } = await this.gerarConteudoComFallback(
+      ai,
+      'consultor',
+      (modelo) => ({
+        model: modelo,
+        contents: prompt,
+        config: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              resumoEstrategia: { type: Type.STRING },
+              pagarAgora: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    compromissoId: { type: Type.STRING },
+                    motivo: { type: Type.STRING },
+                  },
+                  required: ['compromissoId', 'motivo'],
                 },
-                required: ['compromissoId', 'motivo'],
               },
-            },
-            deixarProximoMes: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  compromissoId: { type: Type.STRING },
-                  motivo: { type: Type.STRING },
+              deixarProximoMes: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    compromissoId: { type: Type.STRING },
+                    motivo: { type: Type.STRING },
+                  },
+                  required: ['compromissoId', 'motivo'],
                 },
-                required: ['compromissoId', 'motivo'],
               },
-            },
-            cortarImediatamente: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  categoriaId: { type: Type.STRING },
-                  percentualReducao: { type: Type.INTEGER },
-                  motivo: { type: Type.STRING },
+              cortarImediatamente: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    categoriaId: { type: Type.STRING },
+                    percentualReducao: { type: Type.INTEGER },
+                    motivo: { type: Type.STRING },
+                  },
+                  required: ['categoriaId', 'percentualReducao', 'motivo'],
                 },
-                required: ['categoriaId', 'percentualReducao', 'motivo'],
               },
+              alertaRisco: { type: Type.STRING, nullable: true },
             },
-            alertaRisco: { type: Type.STRING, nullable: true },
+            required: [
+              'resumoEstrategia',
+              'pagarAgora',
+              'deixarProximoMes',
+              'cortarImediatamente',
+              'alertaRisco',
+            ],
           },
-          required: [
-            'resumoEstrategia',
-            'pagarAgora',
-            'deixarProximoMes',
-            'cortarImediatamente',
-            'alertaRisco',
-          ],
         },
-      },
-    });
+      })
+    );
 
     const usage = response.usageMetadata;
     const custoUsdCents = this.registrarUso(
-      MODELO_GEMINI_CONSULTOR,
+      modeloUsado,
       'plano_alocacao_renda',
       usage?.promptTokenCount ?? 0,
       usage?.candidatesTokenCount ?? 0
@@ -751,8 +887,8 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       throw new Error('O Gemini não retornou o plano de alocação estruturado.');
     }
 
-    const dados = alocacaoBrutaSchema.parse(JSON.parse(response.text));
-    return { dados, modelo: MODELO_GEMINI_CONSULTOR, custoUsdCents };
+    const dados = alocacaoBrutaSchema.parse(JSON.parse(limparTextoJson(response.text)));
+    return { dados, modelo: modeloUsado, custoUsdCents };
   }
 
   public async responderChat(
@@ -776,21 +912,25 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       parts: [{ text: m.texto }],
     }));
 
-    const response = await ai.models.generateContent({
-      model: MODELO_GEMINI_CONSULTOR,
-      contents: [
-        ...historicoRecente,
-        { role: 'user', parts: [{ text: pergunta }] },
-      ],
-      config: {
-        systemInstruction: contextoSistema,
-        temperature: 0.3,
-      },
-    });
+    const { response, modeloUsado } = await this.gerarConteudoComFallback(
+      ai,
+      'consultor',
+      (modelo) => ({
+        model: modelo,
+        contents: [
+          ...historicoRecente,
+          { role: 'user', parts: [{ text: pergunta }] },
+        ],
+        config: {
+          systemInstruction: contextoSistema,
+          temperature: 0.3,
+        },
+      })
+    );
 
     const usage = response.usageMetadata;
     const custoUsdCents = this.registrarUso(
-      MODELO_GEMINI_CONSULTOR,
+      modeloUsado,
       'chat_consultor',
       usage?.promptTokenCount ?? 0,
       usage?.candidatesTokenCount ?? 0
@@ -801,7 +941,7 @@ export class GeminiClient implements ClienteIaImportacao, ClienteIaConsultor {
       throw new Error('O Gemini não devolveu uma resposta. Tente reformular a pergunta.');
     }
 
-    return { resposta, modelo: MODELO_GEMINI_CONSULTOR, custoUsdCents };
+    return { resposta, modelo: modeloUsado, custoUsdCents };
   }
 }
 
