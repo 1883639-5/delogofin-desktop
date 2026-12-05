@@ -1,0 +1,402 @@
+import type {
+  Cartao,
+  Categoria,
+  ClassificacaoGasto,
+  FaturaComTotais,
+  LancamentoEnriquecido,
+} from '@/compartilhado/tipos';
+import type { Divida } from '@/compartilhado/tiposConsultor';
+import { montarDataComDiaAjustado, pad2 } from './datas';
+
+export type TipoFiltroEstatistica =
+  | 'todos'
+  | 'despesas'
+  | 'receitas'
+  | 'fixas'
+  | 'parceladas'
+  | 'variaveis';
+
+export interface FiltroEstatisticasAnuais {
+  ano: number;
+  origem?: string; // 'todas' | 'conta:<id>' | 'cartao:<id>'
+  tipo?: TipoFiltroEstatistica;
+  categoriasIds?: string[]; // máximo 3 categorias
+}
+
+export interface PontoMesEstatistica {
+  mes: number; // 1..12
+  mesReferencia: string; // AAAA-MM
+  labelCurto: string; // jan..dez
+  receitas: number;
+  despesas: number;
+  saldo: number;
+  porCategoria: Record<string, number>;
+}
+
+export interface RankingCategoriaAno {
+  categoriaId: string;
+  nome: string;
+  cor: string;
+  classificacao: ClassificacaoGasto | null;
+  totalAno: number;
+  mediaMensal: number;
+  percentualDoTotal: number;
+}
+
+export interface LimiteCategoriaStatus {
+  categoriaId: string;
+  nome: string;
+  cor: string;
+  classificacao: ClassificacaoGasto | null;
+  limiteMensal: number;
+  gastoAtual: number;
+  restante: number;
+  percentualUsado: number;
+  status: 'ok' | 'alerta' | 'estourado';
+}
+
+export interface AvisoVencimento {
+  id: string;
+  tipo: 'fatura' | 'conta_prevista' | 'divida';
+  titulo: string;
+  dataVencimento: string; // AAAA-MM-DD
+  valor: number; // centavos
+  diasParaVencer: number; // < 0 vencido, 0 hoje, > 0 futuro
+  urgencia: 'vencido' | 'hoje' | 'proximo';
+  referenciaId: string; // cartaoId, lancamentoId ou dividaId
+}
+
+export interface ResultadoEstatisticasAnuais {
+  ano: number;
+  anosDisponiveis: number[];
+  categoriasComparadas: Array<{ id: string; nome: string; cor: string }>;
+  meses: PontoMesEstatistica[];
+  totaisAno: {
+    receitas: number;
+    despesas: number;
+    saldo: number;
+    mediaMensalReceitas: number;
+    mediaMensalDespesas: number;
+    mesesNoVermelho: number;
+  };
+  rankingCategorias: RankingCategoriaAno[];
+}
+
+const MESES_CURTOS = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+];
+
+function diasDiferenca(hojeIso: string, alvoIso: string): number {
+  const a = Date.parse(`${hojeIso}T12:00:00Z`);
+  const b = Date.parse(`${alvoIso}T12:00:00Z`);
+  return Math.round((b - a) / 86_400_000);
+}
+
+/**
+ * Calcula estatísticas anuais mês a mês com filtros de ano, origem (conta/cartão),
+ * tipo de lançamento e comparação simultânea de até 3 categorias.
+ */
+export function calcularEstatisticasAnuais(params: {
+  filtro: FiltroEstatisticasAnuais;
+  lancamentos: LancamentoEnriquecido[];
+  categorias: Categoria[];
+  anoAtual: number;
+}): ResultadoEstatisticasAnuais {
+  const { filtro, lancamentos, categorias, anoAtual } = params;
+  const ano = filtro.ano;
+  const origem = filtro.origem ?? 'todas';
+  const tipo = filtro.tipo ?? 'todos';
+  const categoriasIds = (filtro.categoriasIds ?? []).slice(0, 3);
+  const catsMap = new Map(categorias.map((c) => [c.id, c]));
+
+  const anosSet = new Set<number>([anoAtual, ano]);
+  for (const l of lancamentos) {
+    const a = Number.parseInt(l.mesAtribuido.slice(0, 4), 10);
+    if (Number.isFinite(a) && a >= 2000 && a <= 2100) {
+      anosSet.add(a);
+    }
+  }
+  const anosDisponiveis = Array.from(anosSet).sort((a, b) => b - a);
+
+  const filtrados = lancamentos.filter((l) => {
+    if (l.tipo === 'transferencia' || l.tipo === 'pagamento_fatura') return false;
+    if (Number.parseInt(l.mesAtribuido.slice(0, 4), 10) !== ano) return false;
+
+    if (origem.startsWith('conta:')) {
+      const cid = origem.slice('conta:'.length);
+      if (l.contaId !== cid) return false;
+    } else if (origem.startsWith('cartao:')) {
+      const ccid = origem.slice('cartao:'.length);
+      if (l.cartaoId !== ccid) return false;
+    }
+
+    switch (tipo) {
+      case 'despesas':
+        return l.tipo === 'despesa' || l.tipo === 'estorno';
+      case 'receitas':
+        return l.tipo === 'receita';
+      case 'fixas':
+        return l.tipo === 'despesa' && l.recorrenciaId !== null;
+      case 'parceladas':
+        return l.grupoParcelasId !== null;
+      case 'variaveis':
+        return (
+          (l.tipo === 'despesa' || l.tipo === 'estorno') &&
+          l.recorrenciaId === null &&
+          l.grupoParcelasId === null
+        );
+      default:
+        return true;
+    }
+  });
+
+  const meses: PontoMesEstatistica[] = [];
+  const somaCategoriaAno = new Map<string, number>();
+
+  for (let m = 1; m <= 12; m++) {
+    const mesReferencia = `${ano}-${pad2(m)}`;
+    const porCategoria: Record<string, number> = {};
+    for (const cid of categoriasIds) {
+      porCategoria[cid] = 0;
+    }
+
+    let receitas = 0;
+    let despesasBrutas = 0;
+    let estornos = 0;
+
+    for (const l of filtrados) {
+      if (l.mesAtribuido !== mesReferencia) continue;
+      if (l.tipo === 'receita') {
+        receitas += l.valor;
+        if (l.categoriaId && l.categoriaId in porCategoria) {
+          porCategoria[l.categoriaId] += l.valor;
+        }
+      } else if (l.tipo === 'despesa') {
+        despesasBrutas += l.valor;
+        if (l.categoriaId) {
+          somaCategoriaAno.set(
+            l.categoriaId,
+            (somaCategoriaAno.get(l.categoriaId) ?? 0) + l.valor
+          );
+          if (l.categoriaId in porCategoria) {
+            porCategoria[l.categoriaId] += l.valor;
+          }
+        }
+      } else if (l.tipo === 'estorno') {
+        estornos += l.valor;
+        if (l.categoriaId) {
+          somaCategoriaAno.set(
+            l.categoriaId,
+            (somaCategoriaAno.get(l.categoriaId) ?? 0) - l.valor
+          );
+          if (l.categoriaId in porCategoria) {
+            porCategoria[l.categoriaId] = Math.max(
+              0,
+              porCategoria[l.categoriaId] - l.valor
+            );
+          }
+        }
+      }
+    }
+
+    const despesas = Math.max(0, despesasBrutas - estornos);
+    meses.push({
+      mes: m,
+      mesReferencia,
+      labelCurto: MESES_CURTOS[m - 1],
+      receitas,
+      despesas,
+      saldo: receitas - despesas,
+      porCategoria,
+    });
+  }
+
+  const totalReceitas = meses.reduce((a, m) => a + m.receitas, 0);
+  const totalDespesas = meses.reduce((a, m) => a + m.despesas, 0);
+  const mesesAtivos = Math.max(
+    1,
+    meses.filter((m) => m.receitas > 0 || m.despesas > 0).length
+  );
+  const mesesNoVermelho = meses.filter(
+    (m) => m.despesas > 0 && m.receitas - m.despesas < 0
+  ).length;
+
+  const rankingCategorias: RankingCategoriaAno[] = [];
+  for (const [cid, totalBruto] of somaCategoriaAno.entries()) {
+    const totalAno = Math.max(0, totalBruto);
+    if (totalAno <= 0) continue;
+    const cat = catsMap.get(cid);
+    if (!cat) continue;
+    rankingCategorias.push({
+      categoriaId: cid,
+      nome: cat.nome,
+      cor: cat.cor,
+      classificacao: cat.classificacao,
+      totalAno,
+      mediaMensal: Math.round(totalAno / mesesAtivos),
+      percentualDoTotal:
+        totalDespesas > 0 ? Math.round((totalAno / totalDespesas) * 1000) / 10 : 0,
+    });
+  }
+  rankingCategorias.sort((a, b) => b.totalAno - a.totalAno);
+
+  const categoriasComparadas = categoriasIds
+    .map((id) => catsMap.get(id))
+    .filter((c): c is Categoria => Boolean(c))
+    .map((c) => ({ id: c.id, nome: c.nome, cor: c.cor }));
+
+  return {
+    ano,
+    anosDisponiveis,
+    categoriasComparadas,
+    meses,
+    totaisAno: {
+      receitas: totalReceitas,
+      despesas: totalDespesas,
+      saldo: totalReceitas - totalDespesas,
+      mediaMensalReceitas: Math.round(totalReceitas / mesesAtivos),
+      mediaMensalDespesas: Math.round(totalDespesas / mesesAtivos),
+      mesesNoVermelho,
+    },
+    rankingCategorias,
+  };
+}
+
+/**
+ * Calcula o status de uso de todas as categorias com limite mensal definido no mês.
+ */
+export function calcularLimitesCategoriasMes(params: {
+  mesReferencia: string;
+  categorias: Categoria[];
+  lancamentos: LancamentoEnriquecido[];
+}): LimiteCategoriaStatus[] {
+  const { mesReferencia, categorias, lancamentos } = params;
+  const gastoPorCat = new Map<string, number>();
+
+  for (const l of lancamentos) {
+    if (l.mesAtribuido !== mesReferencia || !l.categoriaId) continue;
+    if (l.tipo === 'despesa') {
+      gastoPorCat.set(l.categoriaId, (gastoPorCat.get(l.categoriaId) ?? 0) + l.valor);
+    } else if (l.tipo === 'estorno') {
+      gastoPorCat.set(l.categoriaId, (gastoPorCat.get(l.categoriaId) ?? 0) - l.valor);
+    }
+  }
+
+  return categorias
+    .filter((c) => c.tipo === 'despesa' && c.limiteMensal !== null && c.limiteMensal > 0)
+    .map((c) => {
+      const limiteMensal = c.limiteMensal!;
+      const gastoAtual = Math.max(0, gastoPorCat.get(c.id) ?? 0);
+      const restante = limiteMensal - gastoAtual;
+      const percentualUsado = Math.round((gastoAtual / limiteMensal) * 1000) / 10;
+      const status: LimiteCategoriaStatus['status'] =
+        gastoAtual > limiteMensal
+          ? 'estourado'
+          : percentualUsado >= 80
+            ? 'alerta'
+            : 'ok';
+
+      return {
+        categoriaId: c.id,
+        nome: c.nome,
+        cor: c.cor,
+        classificacao: c.classificacao,
+        limiteMensal,
+        gastoAtual,
+        restante,
+        percentualUsado,
+        status,
+      };
+    })
+    .sort((a, b) => b.percentualUsado - a.percentualUsado);
+}
+
+/**
+ * Calcula avisos internos de vencimento (vencidos ou nos próximos `janelaDias` dias)
+ * para faturas de cartão não pagas, despesas previstas em conta e parcelas de dívidas manuais.
+ */
+export function calcularAvisosVencimento(params: {
+  hoje: string;
+  cartoes: Cartao[];
+  faturasComTotais: FaturaComTotais[];
+  lancamentos: LancamentoEnriquecido[];
+  dividas: Divida[];
+  janelaDias?: number;
+}): AvisoVencimento[] {
+  const { hoje, cartoes, faturasComTotais, lancamentos, dividas, janelaDias = 7 } = params;
+  const cartoesMap = new Map(cartoes.map((c) => [c.id, c.nome]));
+  const avisos: AvisoVencimento[] = [];
+
+  const classificar = (dias: number): AvisoVencimento['urgencia'] =>
+    dias < 0 ? 'vencido' : dias === 0 ? 'hoje' : 'proximo';
+
+  // 1. Faturas de cartão não pagas vencendo em até janelaDias ou vencidas
+  for (const f of faturasComTotais) {
+    if (f.restante <= 0) continue;
+    const dias = diasDiferenca(hoje, f.vencimento);
+    if (dias <= janelaDias) {
+      avisos.push({
+        id: `aviso-fatura-${f.id}`,
+        tipo: 'fatura',
+        titulo: `Fatura ${cartoesMap.get(f.cartaoId) ?? 'Cartão'} (${f.mesReferencia})`,
+        dataVencimento: f.vencimento,
+        valor: f.restante,
+        diasParaVencer: dias,
+        urgencia: classificar(dias),
+        referenciaId: f.cartaoId,
+      });
+    }
+  }
+
+  // 2. Despesas previstas em conta vencendo em até janelaDias ou vencidas
+  for (const l of lancamentos) {
+    if (l.contaId === null || l.tipo !== 'despesa' || l.status !== 'previsto') continue;
+    const dias = diasDiferenca(hoje, l.data);
+    if (dias <= janelaDias) {
+      avisos.push({
+        id: `aviso-lanc-${l.id}`,
+        tipo: 'conta_prevista',
+        titulo: l.descricao,
+        dataVencimento: l.data,
+        valor: l.valor,
+        diasParaVencer: dias,
+        urgencia: classificar(dias),
+        referenciaId: l.id,
+      });
+    }
+  }
+
+  // 3. Dívidas manuais com dia de vencimento próximo
+  const anoHoje = Number.parseInt(hoje.slice(0, 4), 10);
+  const mesHoje = Number.parseInt(hoje.slice(5, 7), 10);
+  for (const d of dividas) {
+    if (d.automatica || !d.diaVencimento || d.pagamentoMinimo <= 0) continue;
+    const dataVenc = montarDataComDiaAjustado(anoHoje, mesHoje, d.diaVencimento);
+    const dias = diasDiferenca(hoje, dataVenc);
+    if (dias >= 0 && dias <= janelaDias) {
+      avisos.push({
+        id: `aviso-divida-${d.id}`,
+        tipo: 'divida',
+        titulo: `Parcela: ${d.nome}`,
+        dataVencimento: dataVenc,
+        valor: d.pagamentoMinimo,
+        diasParaVencer: dias,
+        urgencia: classificar(dias),
+        referenciaId: d.id,
+      });
+    }
+  }
+
+  return avisos.sort((a, b) => a.diasParaVencer - b.diasParaVencer);
+}

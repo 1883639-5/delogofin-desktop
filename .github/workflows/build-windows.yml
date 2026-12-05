@@ -1,0 +1,39 @@
+name: Build Windows Installer (.exe)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Rodar testes e checagem de tipos
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Compilar app e gerar instalador Windows (.exe)
+        run: npm run build:win
+
+      - name: Publicar artefatos (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: DelogoFin-Windows-x64
+          path: |
+            release/*.exe
+            release/*.blockmap
