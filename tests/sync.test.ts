@@ -165,7 +165,7 @@ describe('Sincronização PC A ↔ PC B via Google Drive', () => {
       valor: 5000,
       data: '2026-12-05',
       contaId: conta.id,
-      categoriaId: 'cat-outros',
+      categoriaId: 'sub-compras-outros',
     });
     await pcA.sync.sincronizarAgora();
     expect(drive.meta?.syncVersion).toBe(2);
@@ -177,7 +177,7 @@ describe('Sincronização PC A ↔ PC B via Google Drive', () => {
       valor: 8000,
       data: '2026-12-05',
       contaId: conta.id,
-      categoriaId: 'cat-outros',
+      categoriaId: 'sub-compras-outros',
     });
 
     // Ao sincronizar PC B -> DEVE detectar conflito sem sobrescrever!

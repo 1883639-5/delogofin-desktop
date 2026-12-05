@@ -98,7 +98,7 @@ export function parecePagamentoFatura(descricao: string): boolean {
     .toLowerCase();
 
   return (
-    /\b(pagamento\s+(?:de\s+)?fatura|pgto\s+fatura|pag\s+fatura|pagamento\s+recebido|inclusao\s+de\s+pagamento|credito\s+pagamento|fatura\s+cartao)\b/.test(
+    /\b(pagamento\s+(?:de\s+)?fatura|pgto\s+fatura|pagto\s+fatura|pag\s+fatura|pagamento\s+recebido|inclusao\s+de\s+pagamento|credito\s+pagamento|fatura\s+(?:de\s+|do\s+|outro\s+)?cartao|pix\s+(?:enviado\s+|pagamento\s+)?fatura)\b/.test(
       norm
     ) || /^pagamento\s+em\s+\d{2}\/\d{2}/.test(norm)
   );
