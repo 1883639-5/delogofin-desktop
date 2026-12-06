@@ -24,24 +24,42 @@ const BANCOS_OPCOES: Array<{ id: BancoId; nome: string }> = [
 
 export function ModalConta({
   conta,
+  tipoInicial,
   hoje,
   onFechar,
   onSalvo,
 }: {
   conta?: Conta;
+  tipoInicial?: TipoConta;
   hoje: string;
   onFechar: () => void;
   onSalvo: (msg: string) => void;
 }) {
-  const [nome, setNome] = useState(conta?.nome ?? '');
-  const [banco, setBanco] = useState<BancoId>(conta?.banco ?? 'mercadopago');
-  const [tipo, setTipo] = useState<TipoConta>(conta?.tipo ?? 'corrente');
+  const tipoPadrao: TipoConta = conta?.tipo ?? tipoInicial ?? 'corrente';
+  const [nome, setNome] = useState(
+    conta?.nome ?? (tipoPadrao === 'carteira' ? 'Carteira' : '')
+  );
+  const [banco, setBanco] = useState<BancoId>(
+    conta?.banco ?? (tipoPadrao === 'carteira' ? 'carteira' : 'mercadopago')
+  );
+  const [tipo, setTipo] = useState<TipoConta>(tipoPadrao);
   const [saldoTexto, setSaldoTexto] = useState(
     conta ? formatarMoedaSemSimbolo(conta.saldoInicial) : '0,00'
   );
   const [dataSaldo, setDataSaldo] = useState(conta?.dataSaldoInicial ?? hoje);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+
+  function mudarTipoConta(novoTipo: TipoConta) {
+    setTipo(novoTipo);
+    if (novoTipo === 'carteira') {
+      setBanco('carteira');
+      if (!nome.trim()) setNome('Carteira');
+    } else if (banco === 'carteira') {
+      setBanco('caixa');
+      if (nome.trim().toLowerCase() === 'carteira') setNome('');
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,13 +70,15 @@ export function ModalConta({
       return;
     }
 
+    const bancoEfetivo: BancoId = tipo === 'carteira' ? 'carteira' : banco;
+
     setSalvando(true);
     try {
       if (conta) {
         await api.editarConta({
           id: conta.id,
           nome,
-          banco,
+          banco: bancoEfetivo,
           tipo,
           saldoInicial: centavos,
           dataSaldoInicial: dataSaldo,
@@ -68,12 +88,16 @@ export function ModalConta({
       } else {
         await api.criarConta({
           nome,
-          banco,
+          banco: bancoEfetivo,
           tipo,
           saldoInicial: centavos,
           dataSaldoInicial: dataSaldo,
         });
-        onSalvo('Conta cadastrada com sucesso.');
+        onSalvo(
+          tipo === 'carteira'
+            ? 'Carteira (dinheiro físico) cadastrada com sucesso.'
+            : 'Conta cadastrada com sucesso.'
+        );
       }
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Erro ao salvar conta.');
@@ -86,7 +110,13 @@ export function ModalConta({
     <div className="modal-backdrop" onClick={onFechar}>
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 className="modal-title">{conta ? 'Editar conta / corrigir saldo' : 'Nova conta bancária'}</h2>
+          <h2 className="modal-title">
+            {conta
+              ? 'Editar conta / corrigir saldo'
+              : tipo === 'carteira'
+                ? 'Nova Carteira (Dinheiro físico)'
+                : 'Nova conta ou carteira'}
+          </h2>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onFechar}>
             <IconClose />
           </button>
@@ -96,48 +126,61 @@ export function ModalConta({
 
         <form className="form-grid" onSubmit={handleSubmit}>
           <div className="field">
-            <label htmlFor="c-nome">Nome da conta</label>
-            <input
-              id="c-nome"
-              className="input"
-              placeholder="Ex.: Mercado Pago Principal"
-              value={nome}
-              onChange={(e) => setNome(e.target.value)}
-              required
-              autoFocus
-            />
+            <label htmlFor="c-tipo">Modalidade da conta</label>
+            <select
+              id="c-tipo"
+              className="select"
+              value={tipo}
+              onChange={(e) => mudarTipoConta(e.target.value as TipoConta)}
+            >
+              <option value="corrente">Conta corrente (vinculada a banco)</option>
+              <option value="poupanca">Poupança (vinculada a banco)</option>
+              <option value="carteira">Carteira — Dinheiro físico em mãos (independente)</option>
+            </select>
           </div>
 
-          <div className="form-row-2">
+          <div className={tipo === 'carteira' ? 'field' : 'form-row-2'}>
             <div className="field">
-              <label htmlFor="c-banco">Banco</label>
-              <select
-                id="c-banco"
-                className="select"
-                value={banco}
-                onChange={(e) => setBanco(e.target.value as BancoId)}
-              >
-                {BANCOS_OPCOES.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.nome}
-                  </option>
-                ))}
-              </select>
+              <label htmlFor="c-nome">Nome de identificação</label>
+              <input
+                id="c-nome"
+                className="input"
+                placeholder={
+                  tipo === 'carteira'
+                    ? 'Ex.: Carteira, Cofre em Casa...'
+                    : 'Ex.: Caixa Principal, Bradesco...'
+                }
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                required
+                autoFocus
+              />
             </div>
 
-            <div className="field">
-              <label htmlFor="c-tipo">Tipo</label>
-              <select
-                id="c-tipo"
-                className="select"
-                value={tipo}
-                onChange={(e) => setTipo(e.target.value as TipoConta)}
-              >
-                <option value="corrente">Conta corrente</option>
-                <option value="poupanca">Poupança</option>
-              </select>
-            </div>
+            {tipo !== 'carteira' && (
+              <div className="field">
+                <label htmlFor="c-banco">Banco</label>
+                <select
+                  id="c-banco"
+                  className="select"
+                  value={banco}
+                  onChange={(e) => setBanco(e.target.value as BancoId)}
+                >
+                  {BANCOS_OPCOES.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
+
+          {tipo === 'carteira' && (
+            <div className="banner info" style={{ fontSize: 12.5 }}>
+              A <strong>Conta Carteira</strong> representa dinheiro vivo em sua posse, sem vínculo com nenhum banco. Você pode lançar despesas em espécie, recebimentos e transferir valores entre a Carteira e qualquer conta bancária.
+            </div>
+          )}
 
           <div className="form-row-2">
             <div className="field">

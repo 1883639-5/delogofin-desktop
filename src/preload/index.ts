@@ -40,8 +40,10 @@ const api: DelogoFinAPI = {
   editarLancamento: (dados) => invocar('delogofin:editarLancamento', dados),
   trocarCategoriaRapida: (lancamentoId, categoriaId) =>
     invocar('delogofin:trocarCategoriaRapida', lancamentoId, categoriaId),
-  confirmarLancamento: (lancamentoId) =>
-    invocar('delogofin:confirmarLancamento', lancamentoId),
+  confirmarLancamento: (dadosOuId) =>
+    invocar('delogofin:confirmarLancamento', dadosOuId),
+  listarTodosLancamentosCalendario: () =>
+    invocar('delogofin:listarTodosLancamentosCalendario'),
   excluirLancamento: (dados) => invocar('delogofin:excluirLancamento', dados),
 
   pagarFatura: (dados) => invocar('delogofin:pagarFatura', dados),
@@ -78,6 +80,14 @@ const api: DelogoFinAPI = {
   obterLimitesMes: (mes) => invocar('delogofin:obterLimitesMes', mes),
   definirLimiteCategoria: (categoriaId, limiteMensal) =>
     invocar('delogofin:definirLimiteCategoria', categoriaId, limiteMensal),
+  obterPizzaCategorias: (params) =>
+    invocar('delogofin:obterPizzaCategorias', params),
+  obterDesempenhoMensal: (mes) =>
+    invocar('delogofin:obterDesempenhoMensal', mes),
+  obterHistoricoDesempenho: (ano) =>
+    invocar('delogofin:obterHistoricoDesempenho', ano),
+  obterProjecaoSeisMeses: (mesBase) =>
+    invocar('delogofin:obterProjecaoSeisMeses', mesBase),
 
   obterPainelContracheque: (competencia) =>
     invocar('delogofin:obterPainelContracheque', competencia),

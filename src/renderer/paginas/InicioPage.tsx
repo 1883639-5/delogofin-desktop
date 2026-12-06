@@ -1,10 +1,17 @@
+import { useState } from 'react';
 import type { Categoria, LancamentoEnriquecido, ResumoInicio } from '@/compartilhado/tipos';
 import { formatarDataBR, formatarMesCurtoBR } from '@/dominio/datas';
 import { formatarMoeda } from '@/dominio/dinheiro';
 import { SeletorMes } from '@/renderer/componentes/SeletorMes';
 import { Termometro } from '@/renderer/componentes/Termometro';
 import { ItemLancamento } from '@/renderer/componentes/ItemLancamento';
-import { BadgeBandeira, IconCheck, LogoBanco, nomeBanco } from '@/renderer/componentes/Icones';
+import {
+  BadgeBandeira,
+  IconBell,
+  IconCheck,
+  LogoBanco,
+  nomeBanco,
+} from '@/renderer/componentes/Icones';
 
 interface InicioPageProps {
   resumo: ResumoInicio;
@@ -14,10 +21,34 @@ interface InicioPageProps {
   onLancarRenda: () => void;
   onIrContas: () => void;
   onIrExtrato: () => void;
-  onConfirmarLancamento: (id: string) => void;
+  onIrDividas?: () => void;
+  onConfirmarLancamento: (itemOuId: LancamentoEnriquecido | string) => void;
   onEditarLancamento: (item: LancamentoEnriquecido) => void;
   onExcluirLancamento: (item: LancamentoEnriquecido) => void;
   onAbrirPagarFatura: (cartaoId: string) => void;
+}
+
+function formatarFraseAviso(av: NonNullable<ResumoInicio['avisosVencimento']>[number]): string {
+  const ehReceita = av.tipo === 'receita_prevista';
+  if (av.diasParaVencer < 0) {
+    const dias = Math.abs(av.diasParaVencer);
+    return ehReceita
+      ? `Recebimento pendente há ${dias} ${dias === 1 ? 'dia' : 'dias'}: ${av.titulo}`
+      : `Venceu há ${dias} ${dias === 1 ? 'dia' : 'dias'}: ${av.titulo}`;
+  }
+  if (av.diasParaVencer === 0) {
+    return ehReceita
+      ? `Previsto para receber hoje: ${av.titulo}`
+      : `Hoje vence: ${av.titulo}`;
+  }
+  if (av.diasParaVencer === 1) {
+    return ehReceita
+      ? `Amanhã entra previsto: ${av.titulo}`
+      : `Amanhã vence: ${av.titulo}`;
+  }
+  return ehReceita
+    ? `A receber em ${av.diasParaVencer} dias (${formatarDataBR(av.dataVencimento)}): ${av.titulo}`
+    : `Vence em ${av.diasParaVencer} dias (${formatarDataBR(av.dataVencimento)}): ${av.titulo}`;
 }
 
 export function InicioPage({
@@ -28,15 +59,23 @@ export function InicioPage({
   onLancarRenda,
   onIrContas,
   onIrExtrato,
+  onIrDividas,
   onConfirmarLancamento,
   onEditarLancamento,
   onExcluirLancamento,
   onAbrirPagarFatura,
 }: InicioPageProps) {
+  const [expandirNotificacoes, setExpandirNotificacoes] = useState(false);
+
   const saldoTotalContas = resumo.contas.reduce(
     (acc, c) => acc + c.saldo.saldoConfirmado,
     0
   );
+
+  const avisos = resumo.avisosVencimento ?? [];
+  const limitesAlerta = (resumo.limitesMes ?? []).filter((l) => l.status !== 'ok');
+  const totalNotificacoes = avisos.length + limitesAlerta.length;
+  const avisosVisiveis = expandirNotificacoes ? avisos : avisos.slice(0, 4);
 
   return (
     <>
@@ -54,95 +93,141 @@ export function InicioPage({
 
       <Termometro termometro={resumo.termometro} onLancarRenda={onLancarRenda} />
 
-      {resumo.avisosVencimento && resumo.avisosVencimento.length > 0 && (
-        <section className="card" style={{ padding: '16px 20px' }} aria-label="Próximos vencimentos">
-          <div className="card-header" style={{ marginBottom: 10 }}>
-            <div>
-              <h2 className="card-title" style={{ fontSize: 15 }}>
-                Vencimentos próximos e pendências (7 dias)
-              </h2>
+      {totalNotificacoes > 0 && (
+        <section
+          className="card"
+          style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}
+          aria-label="Central de notificações e vencimentos"
+        >
+          <div className="card-header" style={{ marginBottom: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 8,
+                  background: 'var(--surface-2)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  color: 'var(--pine)',
+                }}
+              >
+                <IconBell size={16} />
+              </span>
+              <div>
+                <h2 className="card-title" style={{ fontSize: 15 }}>
+                  Central de notificações e vencimentos
+                </h2>
+                <div className="card-subtitle">
+                  Alertas de contas previstas, faturas de cartão, receitas e limites do mês
+                </div>
+              </div>
             </div>
-            <span className="tag ajustavel">{resumo.avisosVencimento.length} aviso(s)</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span
+                className={`tag ${
+                  avisos.some((a) => a.urgencia === 'vencido' || a.urgencia === 'hoje')
+                    ? 'superfluo'
+                    : 'ajustavel'
+                }`}
+              >
+                {totalNotificacoes} {totalNotificacoes === 1 ? 'alerta' : 'alertas'}
+              </span>
+              {avisos.length > 4 && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => setExpandirNotificacoes((v) => !v)}
+                >
+                  {expandirNotificacoes ? 'Recolher' : `Ver todos (${avisos.length})`}
+                </button>
+              )}
+            </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {resumo.avisosVencimento.slice(0, 5).map((av) => (
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            {avisosVisiveis.map((av) => {
+              const ehReceita = av.tipo === 'receita_prevista';
+              const classeBanner = ehReceita
+                ? 'info'
+                : av.urgencia === 'vencido'
+                  ? 'erro'
+                  : 'alerta';
+              return (
+                <div
+                  key={av.id}
+                  className={`banner ${classeBanner}`}
+                  style={{ padding: '9px 14px', fontSize: 13 }}
+                >
+                  <div>
+                    <strong>{formatarFraseAviso(av)}</strong>
+                    <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 1 }}>
+                      Data prevista: {formatarDataBR(av.dataVencimento)}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <strong className="num">
+                      {ehReceita ? '+' : ''}
+                      {formatarMoeda(av.valor)}
+                    </strong>
+                    {av.tipo === 'fatura' && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-pine"
+                        onClick={() => onAbrirPagarFatura(av.referenciaId)}
+                      >
+                        Pagar fatura
+                      </button>
+                    )}
+                    {av.tipo === 'conta_prevista' && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-pine"
+                        onClick={() => onConfirmarLancamento(av.referenciaId)}
+                      >
+                        <IconCheck size={13} /> Pagar agora
+                      </button>
+                    )}
+                    {av.tipo === 'receita_prevista' && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-pine"
+                        onClick={() => onConfirmarLancamento(av.referenciaId)}
+                      >
+                        <IconCheck size={13} /> Recebido
+                      </button>
+                    )}
+                    {av.tipo === 'divida' && onIrDividas && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={onIrDividas}
+                      >
+                        Ver dívida
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {limitesAlerta.map((lim) => (
               <div
-                key={av.id}
-                className={`banner ${av.urgencia === 'vencido' ? 'erro' : 'alerta'}`}
-                style={{ padding: '8px 12px', fontSize: 13 }}
+                key={`lim-${lim.categoriaId}`}
+                className={`banner ${lim.status === 'estourado' ? 'erro' : 'alerta'}`}
+                style={{ padding: '8px 14px', fontSize: 13 }}
               >
                 <div>
-                  <strong>{av.titulo}</strong> ·{' '}
-                  {av.urgencia === 'vencido'
-                    ? `Vencido há ${Math.abs(av.diasParaVencer)} dia(s)`
-                    : av.urgencia === 'hoje'
-                      ? 'Vence hoje'
-                      : `Vence em ${av.diasParaVencer} dia(s) (${formatarDataBR(av.dataVencimento)})`}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <strong className="num">{formatarMoeda(av.valor)}</strong>
-                  {av.tipo === 'fatura' && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-pine"
-                      onClick={() => onAbrirPagarFatura(av.referenciaId)}
-                    >
-                      Pagar fatura
-                    </button>
-                  )}
-                  {av.tipo === 'conta_prevista' && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-pine"
-                      onClick={() => onConfirmarLancamento(av.referenciaId)}
-                    >
-                      <IconCheck size={13} /> Confirmar
-                    </button>
-                  )}
+                  <strong>
+                    {lim.status === 'estourado'
+                      ? `Limite estourado em ${lim.nome}`
+                      : `Atenção ao teto de ${lim.nome}`}
+                  </strong>{' '}
+                  · {lim.percentualUsado}% usado ({formatarMoeda(lim.gastoAtual)} de{' '}
+                  {formatarMoeda(lim.limiteMensal)})
                 </div>
               </div>
             ))}
-          </div>
-        </section>
-      )}
-
-      {resumo.limitesMes &&
-        resumo.limitesMes.some((l) => l.status !== 'ok') && (
-          <section className="banner erro" aria-label="Limites de categoria em atenção">
-            <div>
-              <strong>Limites mensais em atenção:</strong>{' '}
-              {resumo.limitesMes
-                .filter((l) => l.status !== 'ok')
-                .map((l) => `${l.nome} (${l.percentualUsado}%)`)
-                .join(' · ')}
-            </div>
-          </section>
-        )}
-
-      {resumo.previstosVencidos.length > 0 && (
-        <section className="banner alerta" aria-label="Previstos vencidos">
-          <div>
-            <strong>
-              {resumo.previstosVencidos.length}{' '}
-              {resumo.previstosVencidos.length === 1
-                ? 'lançamento previsto venceu'
-                : 'lançamentos previstos venceram'}{' '}
-              até hoje
-            </strong>{' '}
-            — confirme para refletir no saldo real das contas:
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-              {resumo.previstosVencidos.slice(0, 5).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => onConfirmarLancamento(item.id)}
-                >
-                  <IconCheck size={13} />
-                  {item.descricao} ({formatarMoeda(item.valor)})
-                </button>
-              ))}
-            </div>
           </div>
         </section>
       )}
@@ -212,7 +297,9 @@ export function InicioPage({
                     <div className="conta-info">
                       <div className="conta-nome">{c.nome}</div>
                       <div className="conta-meta">
-                        {nomeBanco(c.banco)} · {c.tipo === 'corrente' ? 'Corrente' : 'Poupança'}
+                        {c.tipo === 'carteira'
+                          ? 'Dinheiro físico'
+                          : `${nomeBanco(c.banco)} · ${c.tipo === 'corrente' ? 'Corrente' : 'Poupança'}`}
                         {c.saldo.previstosVencidosCount > 0 && (
                           <> · {c.saldo.previstosVencidosCount} previsto(s) pendente(s)</>
                         )}

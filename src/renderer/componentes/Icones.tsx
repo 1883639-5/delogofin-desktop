@@ -219,6 +219,35 @@ export function IconContracheque({ size = 18 }: IconProps) {
   );
 }
 
+export function IconCalendar({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="18" rx="2.5" />
+      <path d="M16 2v4M8 2v4M3 10h18" />
+      <path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" />
+    </svg>
+  );
+}
+
+export function IconBell({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </svg>
+  );
+}
+
+export function IconHistory({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l3.5 2" />
+    </svg>
+  );
+}
+
 export const ICONES_CATEGORIA_DISPONIVEIS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'utensils', label: 'Alimentação' },
   { id: 'coffee', label: 'Café' },
@@ -573,6 +602,7 @@ const BANCOS_META: Record<BancoId, { sigla: string; nome: string; bg: string; fg
   mercadopago: { sigla: 'MP', nome: 'Mercado Pago', bg: '#009EE3', fg: '#FFFFFF' },
   nubank: { sigla: 'NU', nome: 'Nubank', bg: '#820AD1', fg: '#FFFFFF' },
   asaas: { sigla: 'AS', nome: 'Asaas', bg: '#0030B9', fg: '#FFFFFF' },
+  carteira: { sigla: 'R$', nome: 'Carteira (Dinheiro físico)', bg: '#1F6F5C', fg: '#FFFFFF' },
   outro: { sigla: 'BK', nome: 'Outro banco', bg: '#3D5467', fg: '#FFFFFF' },
 };
 

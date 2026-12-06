@@ -1023,6 +1023,12 @@ select:focus-visible {
   border: 1px solid rgba(31, 111, 92, 0.3);
 }
 
+.banner.info {
+  background: rgba(2, 132, 199, 0.1);
+  color: var(--ink);
+  border: 1px solid rgba(2, 132, 199, 0.3);
+}
+
 /* ==================== MODAIS E FORMULÁRIOS ==================== */
 
 .modal-backdrop {
@@ -1338,4 +1344,160 @@ select:focus-visible {
   .termometro-metricas {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ==================== CALENDÁRIO FINANCEIRO & ATUALIZAÇÕES ==================== */
+
+.versao-footer-btn {
+  width: 100%;
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: all 140ms ease;
+}
+
+.versao-footer-btn:hover,
+.versao-footer-btn.ativo {
+  background: var(--surface-2);
+  color: var(--pine);
+  border-color: var(--pine);
+}
+
+.cal-grid-7 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cal-weekday {
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 4px 0;
+}
+
+.cal-cell {
+  min-height: 112px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 120ms ease;
+}
+
+.cal-cell.fora-mes {
+  opacity: 0.45;
+  background: var(--surface-2);
+}
+
+.cal-cell.hoje {
+  border: 2px solid var(--pine);
+}
+
+.cal-chip {
+  width: 100%;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  overflow: hidden;
+  transition: filter 120ms ease, transform 100ms ease;
+}
+
+.cal-chip:hover {
+  filter: brightness(0.95);
+  transform: translateY(-1px);
+}
+
+.cal-chip-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.cal-chip.despesa-confirmada {
+  background: rgba(220, 38, 38, 0.13);
+  color: #b91c1c;
+  border-left-color: #dc2626;
+}
+
+.cal-chip.receita-confirmada {
+  background: rgba(21, 128, 61, 0.14);
+  color: #15803d;
+  border-left-color: #16a34a;
+}
+
+.cal-chip.cartao-credito {
+  background: rgba(100, 116, 139, 0.16);
+  color: #334155;
+  border-left-color: #64748b;
+}
+
+.cal-chip.despesa-prevista {
+  background: rgba(217, 119, 6, 0.16);
+  color: #b45309;
+  border-left-color: #d97706;
+}
+
+.cal-chip.receita-prevista {
+  background: rgba(14, 165, 233, 0.16);
+  color: #0369a1;
+  border-left-color: #38bdf8;
+}
+
+.cal-chip.transferencia-fatura {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-left-color: var(--line);
+}
+
+[data-tema='escuro'] .cal-chip.despesa-confirmada {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border-left-color: #ef4444;
+}
+
+[data-tema='escuro'] .cal-chip.receita-confirmada {
+  background: rgba(34, 197, 94, 0.2);
+  color: #86efac;
+  border-left-color: #22c55e;
+}
+
+[data-tema='escuro'] .cal-chip.cartao-credito {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+  border-left-color: #94a3b8;
+}
+
+[data-tema='escuro'] .cal-chip.despesa-prevista {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+  border-left-color: #f59e0b;
+}
+
+[data-tema='escuro'] .cal-chip.receita-prevista {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+  border-left-color: #38bdf8;
 }

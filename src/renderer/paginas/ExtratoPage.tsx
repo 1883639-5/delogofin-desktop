@@ -13,7 +13,7 @@ interface ExtratoPageProps {
   categorias: Categoria[];
   versaoRefresh: number;
   onTrocarCategoria: (lancamentoId: string, categoriaId: string | null) => void;
-  onConfirmarLancamento: (id: string) => void;
+  onConfirmarLancamento: (item: LancamentoEnriquecido) => void;
   onEditarLancamento: (item: LancamentoEnriquecido) => void;
   onExcluirLancamento: (item: LancamentoEnriquecido) => void;
   onNovoLancamento: () => void;

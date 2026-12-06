@@ -1,7 +1,9 @@
 import type { StatusSyncInfo, TemaPreferencia } from '@/compartilhado/tipos';
 import {
   IconBarChart,
+  IconCalendar,
   IconContracheque,
+  IconHistory,
   IconHome,
   IconList,
   IconLogoDelogoFin,
@@ -17,10 +19,12 @@ import {
   IconUpload,
   IconWallet,
 } from './Icones';
+import { VERSAO_ATUAL_SISTEMA } from '@/renderer/paginas/AtualizacoesPage';
 
 export type PaginaId =
   | 'inicio'
   | 'extrato'
+  | 'calendario'
   | 'contracheque'
   | 'importar'
   | 'consultor'
@@ -28,7 +32,8 @@ export type PaginaId =
   | 'dividas'
   | 'contas'
   | 'categorias'
-  | 'config';
+  | 'config'
+  | 'atualizacoes';
 
 interface NavegacaoProps {
   pagina: PaginaId;
@@ -129,6 +134,15 @@ export function Navegacao({
 
         <button
           type="button"
+          className={`nav-item ${pagina === 'calendario' ? 'ativo' : ''}`}
+          onClick={() => onMudarPagina('calendario')}
+        >
+          <IconCalendar />
+          Calendário
+        </button>
+
+        <button
+          type="button"
           className={`nav-item ${pagina === 'contracheque' ? 'ativo' : ''}`}
           onClick={() => onMudarPagina('contracheque')}
         >
@@ -201,6 +215,21 @@ export function Navegacao({
       </nav>
 
       <div className="sidebar-footer">
+        <button
+          type="button"
+          className={`versao-footer-btn ${pagina === 'atualizacoes' ? 'ativo' : ''}`}
+          onClick={() => onMudarPagina('atualizacoes')}
+          title="Ver histórico de atualizações e novidades da versão"
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <IconHistory size={14} />
+            Atualizações
+          </span>
+          <span className="tag essencial" style={{ fontSize: 10.5, padding: '1px 7px' }}>
+            v{VERSAO_ATUAL_SISTEMA}
+          </span>
+        </button>
+
         <button
           type="button"
           className="sync-card"

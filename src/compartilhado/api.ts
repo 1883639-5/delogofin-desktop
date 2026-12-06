@@ -5,9 +5,13 @@ import type {
   ConfiguracaoUsuario,
   Conta,
   DetalhesFaturaCartao,
+  EstatisticasPizzaResultado,
   FaturaComTotais,
   FiltroExtrato,
   Lancamento,
+  LancamentoEnriquecido,
+  ProjecaoMesFuturo,
+  RelatorioDesempenhoMes,
   ResumoInicio,
   StatusSyncInfo,
 } from './tipos';
@@ -94,7 +98,12 @@ export interface DelogoFinAPI {
     lancamentoId: string,
     categoriaId: string | null
   ) => Promise<Lancamento>;
-  confirmarLancamento: (lancamentoId: string) => Promise<Lancamento>;
+  confirmarLancamento: (
+    dadosOuId:
+      | string
+      | { id: string; contaId?: string; data?: string; valor?: number }
+  ) => Promise<Lancamento>;
+  listarTodosLancamentosCalendario: () => Promise<LancamentoEnriquecido[]>;
   excluirLancamento: (dados: unknown) => Promise<{ removidos: number }>;
 
   // Pagar fatura e Transferir
@@ -151,6 +160,13 @@ export interface DelogoFinAPI {
     categoriaId: string,
     limiteMensal: number | null
   ) => Promise<Categoria>;
+  obterPizzaCategorias: (params: {
+    periodo: string; // 'AAAA' ou 'AAAA-MM'
+    origem?: string;
+  }) => Promise<EstatisticasPizzaResultado>;
+  obterDesempenhoMensal: (mesReferencia: string) => Promise<RelatorioDesempenhoMes>;
+  obterHistoricoDesempenho: (ano: number) => Promise<RelatorioDesempenhoMes[]>;
+  obterProjecaoSeisMeses: (mesBase?: string) => Promise<ProjecaoMesFuturo[]>;
 
   // Contracheque (Olerite) e Consignados
   obterPainelContracheque: (competencia: string) => Promise<PainelContrachequeData>;

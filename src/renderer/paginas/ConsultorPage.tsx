@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ProjecaoMesFuturo } from '@/compartilhado/tipos';
 import type {
   DiagnosticoConsultorMaterializado,
   MensagemChatConsultor,
   PainelConsultorData,
   PlanoAlocacaoMaterializado,
 } from '@/compartilhado/tiposConsultor';
-import { formatarDataBR, formatarMesCurtoBR } from '@/dominio/datas';
+import { formatarDataBR, formatarMesAnoBR, formatarMesCurtoBR } from '@/dominio/datas';
 import { formatarMoeda, formatarMoedaSemSimbolo, parsearCentavos } from '@/dominio/dinheiro';
 import { api } from '@/renderer/api';
 import { IconCheck, IconSparkles } from '@/renderer/componentes/Icones';
@@ -28,8 +29,10 @@ export function ConsultorPage({
   onAtualizado,
   onErro,
 }: ConsultorPageProps) {
-  const [aba, setAba] = useState<'diagnostico' | 'alocacao' | 'chat'>('diagnostico');
+  const [aba, setAba] = useState<'projecao' | 'diagnostico' | 'alocacao' | 'chat'>('projecao');
   const [painel, setPainel] = useState<PainelConsultorData | null>(null);
+  const [projecoes, setProjecoes] = useState<ProjecaoMesFuturo[]>([]);
+  const [mesProjecaoSelecionado, setMesProjecaoSelecionado] = useState<string>(mesReferencia);
 
   // Estado Diagnóstico & Cortes Interativos
   const [diagnosticoAtivo, setDiagnosticoAtivo] =
@@ -51,8 +54,17 @@ export function ConsultorPage({
 
   const carregar = useCallback(async () => {
     try {
-      const dados = await api.obterPainelConsultor(mesReferencia);
+      const [dados, proj6] = await Promise.all([
+        api.obterPainelConsultor(mesReferencia),
+        api.obterProjecaoSeisMeses(mesReferencia),
+      ]);
       setPainel(dados);
+      setProjecoes(proj6);
+      setMesProjecaoSelecionado((atual) =>
+        proj6.some((p) => p.mesReferencia === atual)
+          ? atual
+          : proj6[0]?.mesReferencia ?? mesReferencia
+      );
       setValorRecebidoTexto((prev) =>
         prev || formatarMoedaSemSimbolo(dados.snapshot.saldoDisponivelCaixa || dados.snapshot.termometro.renda)
       );
@@ -237,10 +249,17 @@ export function ConsultorPage({
       <div className="pills" role="tablist">
         <button
           type="button"
+          className={`pill ${aba === 'projecao' ? 'ativo' : ''}`}
+          onClick={() => setAba('projecao')}
+        >
+          Projeção 6 Meses (Automática · Grátis)
+        </button>
+        <button
+          type="button"
           className={`pill ${aba === 'diagnostico' ? 'ativo' : ''}`}
           onClick={() => setAba('diagnostico')}
         >
-          Diagnóstico e cortes
+          Diagnóstico e cortes (IA)
         </button>
         <button
           type="button"
@@ -257,6 +276,297 @@ export function ConsultorPage({
           Conversar e histórico ({painel.historico.length})
         </button>
       </div>
+
+      {aba === 'projecao' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <div>
+                <h2 className="card-title">
+                  Projeção inteligente dos próximos 6 meses (Custo zero · Offline)
+                </h2>
+                <div className="card-subtitle">
+                  Calcula automaticamente seu salário líquido esperado, contas fixas/previstas, faturas futuras de cartão, dívidas e alívio de consignados. Escolha cada mês abaixo:
+                </div>
+              </div>
+              <span className="tag essencial">US$ 0,00 · Sem gastar tokens</span>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+                gap: 10,
+              }}
+            >
+              {projecoes.map((p) => {
+                const ativo = p.mesReferencia === mesProjecaoSelecionado;
+                const corStatus =
+                  p.statusMes === 'sobra'
+                    ? 'var(--pine)'
+                    : p.statusMes === 'apertado'
+                      ? 'var(--amber)'
+                      : 'var(--coral)';
+                return (
+                  <button
+                    key={p.mesReferencia}
+                    type="button"
+                    className="metrica-box"
+                    style={{
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      border: ativo ? '2px solid var(--pine)' : '1px solid var(--line)',
+                      background: ativo ? 'var(--surface-2)' : 'var(--surface)',
+                    }}
+                    onClick={() => setMesProjecaoSelecionado(p.mesReferencia)}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: 4,
+                      }}
+                    >
+                      <strong style={{ fontSize: 13 }}>
+                        {formatarMesCurtoBR(p.mesReferencia).toUpperCase()}
+                      </strong>
+                      <span
+                        className={`tag ${
+                          p.statusMes === 'sobra'
+                            ? 'essencial'
+                            : p.statusMes === 'apertado'
+                              ? 'ajustavel'
+                              : 'superfluo'
+                        }`}
+                        style={{ fontSize: 10 }}
+                      >
+                        {p.statusMes === 'sobra'
+                          ? 'Sobra'
+                          : p.statusMes === 'apertado'
+                            ? 'Apertado'
+                            : 'Falta'}
+                      </span>
+                    </div>
+                    <div
+                      className="num"
+                      style={{ fontWeight: 800, fontSize: 14.5, color: corStatus }}
+                    >
+                      {p.saldoProjetadoMes >= 0 ? '+' : ''}
+                      {formatarMoeda(p.saldoProjetadoMes)}
+                    </div>
+                    <div className="metrica-pct">
+                      Caixa: {formatarMoeda(p.saldoAcumuladoCaixa)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {(() => {
+            const proj =
+              projecoes.find((p) => p.mesReferencia === mesProjecaoSelecionado) ??
+              projecoes[0];
+            if (!proj) return null;
+
+            const classeBanner =
+              proj.statusMes === 'sobra'
+                ? 'sucesso'
+                : proj.statusMes === 'apertado'
+                  ? 'alerta'
+                  : 'erro';
+
+            return (
+              <>
+                <div className={`banner ${classeBanner}`} style={{ fontSize: 14 }}>
+                  <div>
+                    <strong>Análise de {formatarMesAnoBR(proj.mesReferencia)}:</strong>{' '}
+                    {proj.resumoTexto}
+                  </div>
+                </div>
+
+                <div className="termometro-metricas">
+                  <div className="metrica-box">
+                    <div className="metrica-rotulo">Entradas Esperadas</div>
+                    <div className="metrica-valor" style={{ color: 'var(--pine)' }}>
+                      {formatarMoeda(proj.entradasPrevistas)}
+                    </div>
+                    <div className="metrica-pct">
+                      {proj.detalheEntradas.length} fonte(s) mapeada(s)
+                    </div>
+                  </div>
+                  <div className="metrica-box">
+                    <div className="metrica-rotulo">Saídas &amp; Compromissos</div>
+                    <div className="metrica-valor" style={{ color: 'var(--coral)' }}>
+                      {formatarMoeda(proj.saidasTotais)}
+                    </div>
+                    <div className="metrica-pct">Fixas + faturas + dívidas</div>
+                  </div>
+                  <div className="metrica-box">
+                    <div className="metrica-rotulo">Resultado do Mês</div>
+                    <div
+                      className="metrica-valor"
+                      style={{
+                        color: proj.saldoProjetadoMes < 0 ? 'var(--coral)' : 'var(--pine)',
+                      }}
+                    >
+                      {proj.saldoProjetadoMes >= 0 ? '+' : ''}
+                      {formatarMoeda(proj.saldoProjetadoMes)}
+                    </div>
+                    <div className="metrica-pct">
+                      {proj.saldoProjetadoMes >= 0 ? 'Vai sobrar no mês' : 'Déficit previsto no mês'}
+                    </div>
+                  </div>
+                  <div className="metrica-box">
+                    <div className="metrica-rotulo">Caixa Projetado no Fim do Mês</div>
+                    <div
+                      className="metrica-valor"
+                      style={{
+                        color: proj.saldoAcumuladoCaixa < 0 ? 'var(--coral)' : 'var(--pine)',
+                      }}
+                    >
+                      {formatarMoeda(proj.saldoAcumuladoCaixa)}
+                    </div>
+                    <div className="metrica-pct">Somando saldo atual + fluxo</div>
+                  </div>
+                </div>
+
+                <div className="grid-inicio">
+                  <section className="card">
+                    <div className="card-header">
+                      <div>
+                        <h3 className="card-title">
+                          Quais contas priorizar em {formatarMesAnoBR(proj.mesReferencia)}
+                        </h3>
+                        <div className="card-subtitle">
+                          Ordenadas por risco de juros, essencialidade e data de vencimento
+                        </div>
+                      </div>
+                    </div>
+
+                    {proj.prioridades.length === 0 ? (
+                      <div className="empty-state" style={{ padding: 22 }}>
+                        Nenhum compromisso em aberto ou previsto para este mês até o momento.
+                      </div>
+                    ) : (
+                      <div className="lanc-lista">
+                        {proj.prioridades.map((item, idx) => (
+                          <div key={item.id} className="conta-item">
+                            <div
+                              className="lanc-cat-dot"
+                              style={{
+                                background:
+                                  item.prioridade === 'alta'
+                                    ? 'var(--coral)'
+                                    : item.prioridade === 'media'
+                                      ? 'var(--amber)'
+                                      : '#6B7680',
+                              }}
+                            >
+                              {idx + 1}
+                            </div>
+                            <div className="conta-info">
+                              <div className="lanc-desc-linha">
+                                <span className="conta-nome">{item.descricao}</span>
+                                <span
+                                  className={`tag ${
+                                    item.prioridade === 'alta'
+                                      ? 'superfluo'
+                                      : item.prioridade === 'media'
+                                        ? 'ajustavel'
+                                        : ''
+                                  }`}
+                                >
+                                  Prioridade {item.prioridade}
+                                </span>
+                              </div>
+                              <div className="conta-meta">
+                                {item.vencimento
+                                  ? `Vencimento: ${formatarDataBR(item.vencimento)} · `
+                                  : ''}
+                                {item.motivoPrioridade}
+                              </div>
+                            </div>
+                            <div className="conta-saldo">{formatarMoeda(item.valor)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    <section className="card">
+                      <div className="card-header">
+                        <div>
+                          <h3 className="card-title">Valores a receber considerados</h3>
+                          <div className="card-subtitle">
+                            Inclui lançamentos previstos e repetição automática do líquido
+                          </div>
+                        </div>
+                      </div>
+
+                      {proj.detalheEntradas.length === 0 ? (
+                        <div className="empty-state" style={{ padding: 18 }}>
+                          Nenhuma receita prevista ou salário de referência cadastrado.
+                        </div>
+                      ) : (
+                        <div className="lanc-lista">
+                          {proj.detalheEntradas.map((ent, idx) => (
+                            <div key={idx} className="conta-item" style={{ padding: '10px 12px' }}>
+                              <div className="conta-info">
+                                <div className="conta-nome">{ent.descricao}</div>
+                                <div className="conta-meta">
+                                  {ent.origem === 'salario_projetado'
+                                    ? 'Projeção automática baseada no Contracheque / Renda'
+                                    : ent.origem === 'recorrencia'
+                                      ? 'Receita recorrente ativa'
+                                      : 'Receita lançada no sistema'}
+                                </div>
+                              </div>
+                              <div className="conta-saldo" style={{ color: 'var(--pine)' }}>
+                                +{formatarMoeda(ent.valor)}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="card">
+                      <div className="card-header">
+                        <h3 className="card-title">Resumo das saídas do mês</h3>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div className="conta-item" style={{ padding: '10px 12px' }}>
+                          <div className="conta-info">
+                            <div className="conta-nome">Contas fixas e despesas em conta</div>
+                          </div>
+                          <div className="conta-saldo">{formatarMoeda(proj.fixasPrevistas)}</div>
+                        </div>
+                        <div className="conta-item" style={{ padding: '10px 12px' }}>
+                          <div className="conta-info">
+                            <div className="conta-nome">Faturas de cartão projetadas</div>
+                          </div>
+                          <div className="conta-saldo">{formatarMoeda(proj.faturasProjetadas)}</div>
+                        </div>
+                        <div className="conta-item" style={{ padding: '10px 12px' }}>
+                          <div className="conta-info">
+                            <div className="conta-nome">Parcelas mínimas de dívidas manuais</div>
+                          </div>
+                          <div className="conta-saldo">
+                            {formatarMoeda(proj.dividasConsignadosMes)}
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
 
       {aba === 'diagnostico' && (
         <>

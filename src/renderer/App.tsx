@@ -11,14 +11,17 @@ import { mesAtualSaoPaulo } from '@/dominio/datas';
 import { api } from '@/renderer/api';
 import { Navegacao, type PaginaId } from '@/renderer/componentes/Navegacao';
 import {
+  ModalConfirmarPrevisto,
   ModalEditarLancamento,
   ModalExcluirLancamento,
   ModalNovoLancamento,
+  type ModoNovoLancamento,
 } from '@/renderer/componentes/ModalLancamento';
 import { ModalPagarFatura } from '@/renderer/componentes/ModaisContas';
 import { ModalConflitoSync } from '@/renderer/componentes/ModalConflitoSync';
 import { InicioPage } from '@/renderer/paginas/InicioPage';
 import { ExtratoPage } from '@/renderer/paginas/ExtratoPage';
+import { CalendarioPage } from '@/renderer/paginas/CalendarioPage';
 import { ContrachequePage } from '@/renderer/paginas/ContrachequePage';
 import { ImportarPage } from '@/renderer/paginas/ImportarPage';
 import { ConsultorPage } from '@/renderer/paginas/ConsultorPage';
@@ -27,6 +30,7 @@ import { DividasMetasPage } from '@/renderer/paginas/DividasMetasPage';
 import { ContasPage } from '@/renderer/paginas/ContasPage';
 import { CategoriasPage } from '@/renderer/paginas/CategoriasPage';
 import { ConfiguracoesPage } from '@/renderer/paginas/ConfiguracoesPage';
+import { AtualizacoesPage } from '@/renderer/paginas/AtualizacoesPage';
 
 function aplicarTemaNoDom(tema: TemaPreferencia) {
   try {
@@ -59,11 +63,14 @@ export function App() {
   });
 
   // Modais globais
-  const [novoLancamentoModo, setNovoLancamentoModo] = useState<
-    'despesa' | 'receita' | 'cartao' | 'estorno' | null
-  >(null);
+  const [novoLancamentoModo, setNovoLancamentoModo] = useState<ModoNovoLancamento | null>(
+    null
+  );
   const [lancamentoEditando, setLancamentoEditando] = useState<LancamentoEnriquecido | null>(null);
   const [lancamentoExcluindo, setLancamentoExcluindo] = useState<LancamentoEnriquecido | null>(
+    null
+  );
+  const [confirmandoPrevisto, setConfirmandoPrevisto] = useState<LancamentoEnriquecido | null>(
     null
   );
   const [pagandoFatura, setPagandoFatura] = useState<{
@@ -134,6 +141,7 @@ export function App() {
         setNovoLancamentoModo(null);
         setLancamentoEditando(null);
         setLancamentoExcluindo(null);
+        setConfirmandoPrevisto(null);
         setPagandoFatura(null);
       }
     }
@@ -160,13 +168,30 @@ export function App() {
     }
   }
 
-  async function confirmarLancamento(id: string) {
+  async function abrirConfirmarLancamento(itemOuId: LancamentoEnriquecido | string) {
+    if (typeof itemOuId !== 'string') {
+      setConfirmandoPrevisto(itemOuId);
+      return;
+    }
+    const jaEmMemoria =
+      resumo?.previstosVencidos.find((x) => x.id === itemOuId) ??
+      resumo?.ultimosLancamentos.find((x) => x.id === itemOuId);
+    if (jaEmMemoria) {
+      setConfirmandoPrevisto(jaEmMemoria);
+      return;
+    }
     try {
-      await api.confirmarLancamento(id);
-      exibirToast('Lançamento confirmado no saldo!');
-      await carregarTudo();
+      const todos = await api.listarTodosLancamentosCalendario();
+      const encontrado = todos.find((x) => x.id === itemOuId);
+      if (encontrado) {
+        setConfirmandoPrevisto(encontrado);
+      } else {
+        await api.confirmarLancamento(itemOuId);
+        exibirToast('Lançamento confirmado no saldo!');
+        await carregarTudo();
+      }
     } catch (err) {
-      exibirToast(err instanceof Error ? err.message : 'Erro ao confirmar.', 'erro');
+      exibirToast(err instanceof Error ? err.message : 'Erro ao carregar lançamento.', 'erro');
     }
   }
 
@@ -218,7 +243,7 @@ export function App() {
         onMudarTema={mudarTema}
         statusSync={statusSync}
         onClicarSync={clicarCardSync}
-        previstosVencidosCount={resumo?.previstosVencidos.length ?? 0}
+        previstosVencidosCount={resumo?.avisosVencimento?.length ?? resumo?.previstosVencidos.length ?? 0}
       />
 
       <main className="main-area">
@@ -235,7 +260,8 @@ export function App() {
                 onLancarRenda={() => setNovoLancamentoModo('receita')}
                 onIrContas={() => setPagina('contas')}
                 onIrExtrato={() => setPagina('extrato')}
-                onConfirmarLancamento={confirmarLancamento}
+                onIrDividas={() => setPagina('dividas')}
+                onConfirmarLancamento={abrirConfirmarLancamento}
                 onEditarLancamento={setLancamentoEditando}
                 onExcluirLancamento={setLancamentoExcluindo}
                 onAbrirPagarFatura={abrirPagarFatura}
@@ -249,10 +275,24 @@ export function App() {
                 categorias={categorias}
                 versaoRefresh={versaoRefresh}
                 onTrocarCategoria={trocarCategoriaRapida}
-                onConfirmarLancamento={confirmarLancamento}
+                onConfirmarLancamento={abrirConfirmarLancamento}
                 onEditarLancamento={setLancamentoEditando}
                 onExcluirLancamento={setLancamentoExcluindo}
                 onNovoLancamento={() => setNovoLancamentoModo('despesa')}
+              />
+            )}
+
+            {pagina === 'calendario' && (
+              <CalendarioPage
+                resumo={resumo}
+                mesReferencia={mesReferencia}
+                onMudarMes={setMesReferencia}
+                versaoRefresh={versaoRefresh}
+                onNovoLancamento={() => setNovoLancamentoModo('despesa')}
+                onConfirmarLancamento={abrirConfirmarLancamento}
+                onEditarLancamento={setLancamentoEditando}
+                onExcluirLancamento={setLancamentoExcluindo}
+                onErro={(msg) => exibirToast(msg, 'erro')}
               />
             )}
 
@@ -360,8 +400,11 @@ export function App() {
                 }}
                 onErro={(msg) => exibirToast(msg, 'erro')}
                 onAbrirConflito={() => setMostrarConflito(true)}
+                onIrAtualizacoes={() => setPagina('atualizacoes')}
               />
             )}
+
+            {pagina === 'atualizacoes' && <AtualizacoesPage />}
           </>
         )}
       </main>
@@ -401,6 +444,20 @@ export function App() {
           onFechar={() => setLancamentoExcluindo(null)}
           onExcluido={(msg) => {
             setLancamentoExcluindo(null);
+            exibirToast(msg);
+            void carregarTudo();
+          }}
+        />
+      )}
+
+      {confirmandoPrevisto && resumo && (
+        <ModalConfirmarPrevisto
+          item={confirmandoPrevisto}
+          contas={resumo.contas}
+          hoje={resumo.hoje}
+          onFechar={() => setConfirmandoPrevisto(null)}
+          onConfirmado={(msg) => {
+            setConfirmandoPrevisto(null);
             exibirToast(msg);
             void carregarTudo();
           }}

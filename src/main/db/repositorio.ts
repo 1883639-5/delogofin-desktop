@@ -18,6 +18,7 @@ import type {
 import {
   atualizarConfigSchema,
   alterarCompetenciaFaturaSchema,
+  confirmarLancamentoDetalhadoSchema,
   criarCartaoSchema,
   criarCategoriaSchema,
   criarContaSchema,
@@ -1452,16 +1453,39 @@ export class RepositorioDelogoFin {
     return this.obterLancamentoPorId(lancamentoId)!;
   }
 
-  public confirmarLancamento(lancamentoId: string): Lancamento {
-    const atual = this.obterLancamentoPorId(lancamentoId);
+  public confirmarLancamento(entrada: unknown): Lancamento {
+    const dados =
+      typeof entrada === 'string'
+        ? { id: entrada }
+        : confirmarLancamentoDetalhadoSchema.parse(entrada);
+
+    const atual = this.obterLancamentoPorId(dados.id);
     if (!atual) throw new Error('Lançamento não encontrado.');
 
+    let novaContaId = atual.contaId;
+    if (dados.contaId && !atual.cartaoId) {
+      const conta = this.obterConta(dados.contaId);
+      if (!conta) throw new Error('Conta selecionada não encontrada.');
+      novaContaId = conta.id;
+    }
+
+    const novaData = dados.data ?? atual.data;
+    const novoValor = dados.valor ?? atual.valor;
+
     this.db
-      .prepare("UPDATE lancamentos SET status = 'confirmado' WHERE id = ?")
-      .run(lancamentoId);
+      .prepare(
+        `UPDATE lancamentos
+         SET status = 'confirmado', conta_id = ?, data = ?, valor = ?
+         WHERE id = ?`
+      )
+      .run(novaContaId, novaData, novoValor, dados.id);
+
+    if (atual.faturaId) {
+      this.recomputarStatusFatura(atual.faturaId);
+    }
 
     this.marcarAlteracaoPendente();
-    return this.obterLancamentoPorId(lancamentoId)!;
+    return this.obterLancamentoPorId(dados.id)!;
   }
 
   public excluirLancamento(entrada: unknown): { removidos: number } {
@@ -1590,6 +1614,13 @@ export class RepositorioDelogoFin {
   }
 
   // ==================== RECORRÊNCIAS "SEMPRE" ====================
+
+  public listarRecorrenciasAtivas(): Recorrencia[] {
+    const rows = this.db
+      .prepare('SELECT * FROM recorrencias WHERE ativa = 1 ORDER BY dia_do_mes ASC')
+      .all() as RecorrenciaRow[];
+    return rows.map(mapRecorrencia);
+  }
 
   public completarRecorrenciasSempre(): number {
     const hoje = this.hoje();

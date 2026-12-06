@@ -5,9 +5,10 @@ export type BancoId =
   | 'mercadopago'
   | 'nubank'
   | 'asaas'
+  | 'carteira'
   | 'outro';
 
-export type TipoConta = 'corrente' | 'poupanca';
+export type TipoConta = 'corrente' | 'poupanca' | 'carteira';
 export type BandeiraCartao = 'visa' | 'mastercard' | 'elo' | 'outra';
 export type StatusFatura = 'aberta' | 'fechada' | 'paga';
 export type TipoCategoria = 'receita' | 'despesa';
@@ -253,7 +254,7 @@ export interface ResumoInicio {
   previstosVencidos: LancamentoEnriquecido[];
   avisosVencimento?: Array<{
     id: string;
-    tipo: 'fatura' | 'conta_prevista' | 'divida';
+    tipo: 'fatura' | 'conta_prevista' | 'receita_prevista' | 'divida';
     titulo: string;
     dataVencimento: string;
     valor: number;
@@ -272,4 +273,79 @@ export interface ResumoInicio {
     percentualUsado: number;
     status: 'ok' | 'alerta' | 'estourado';
   }>;
+}
+
+export interface FatiaPizzaCategoria {
+  id: string;
+  nome: string;
+  cor: string;
+  icone: string;
+  valor: number;
+  percentual: number;
+  temSubcategorias: boolean;
+}
+
+export interface EstatisticasPizzaResultado {
+  periodo: string; // 'AAAA' ou 'AAAA-MM'
+  periodoLabel: string;
+  totalDespesas: number;
+  totalReceitas: number;
+  fatiasRaiz: FatiaPizzaCategoria[];
+  subcategoriasPorPai: Record<string, FatiaPizzaCategoria[]>;
+}
+
+export interface RelatorioDesempenhoMes {
+  mesReferencia: string;
+  rendaTotal: number;
+  despesasTotal: number;
+  saldoMes: number;
+  taxaEconomiaOuEstouroPct: number;
+  jurosPagosMes: number;
+  aportadoMetasMes: number;
+  amortizadoDividasMes: number;
+  comprometimentoFixoPct: number;
+  patrimonioLiquidoAtual: number;
+  scoreSaudeFinanceira: number;
+  mesesSeguidosNoAzul: number;
+  topCategorias: Array<{
+    id: string;
+    nome: string;
+    cor: string;
+    icone: string;
+    valor: number;
+    percentualRenda: number;
+  }>;
+  frasesDescritivas: Array<{
+    tipo: 'positivo' | 'alerta' | 'critico' | 'info';
+    texto: string;
+  }>;
+}
+
+export interface ItemProjecaoCompromisso {
+  id: string;
+  descricao: string;
+  valor: number;
+  vencimento: string | null;
+  natureza: 'fixa' | 'fatura_cartao' | 'consignado_divida' | 'previsto_avulso';
+  prioridade: 'alta' | 'media' | 'baixa';
+  motivoPrioridade: string;
+}
+
+export interface ProjecaoMesFuturo {
+  mesReferencia: string;
+  entradasPrevistas: number;
+  detalheEntradas: Array<{
+    descricao: string;
+    valor: number;
+    origem: 'lancamento' | 'salario_projetado' | 'recorrencia';
+  }>;
+  fixasPrevistas: number;
+  faturasProjetadas: number;
+  dividasConsignadosMes: number;
+  saidasTotais: number;
+  saldoProjetadoMes: number;
+  saldoAcumuladoCaixa: number;
+  statusMes: 'sobra' | 'apertado' | 'falta';
+  resumoTexto: string;
+  prioridades: ItemProjecaoCompromisso[];
 }

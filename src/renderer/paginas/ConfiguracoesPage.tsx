@@ -7,7 +7,8 @@ import type {
 } from '@/compartilhado/tipos';
 import { formatarMoedaSemSimbolo, parsearCentavos } from '@/dominio/dinheiro';
 import { api } from '@/renderer/api';
-import { IconSync } from '@/renderer/componentes/Icones';
+import { IconHistory, IconSync } from '@/renderer/componentes/Icones';
+import { VERSAO_ATUAL_SISTEMA } from '@/renderer/paginas/AtualizacoesPage';
 
 interface ConfiguracoesPageProps {
   config: ConfiguracaoUsuario;
@@ -15,6 +16,7 @@ interface ConfiguracoesPageProps {
   onAtualizado: (msg: string) => void;
   onErro: (msg: string) => void;
   onAbrirConflito: () => void;
+  onIrAtualizacoes?: () => void;
 }
 
 export function ConfiguracoesPage({
@@ -23,6 +25,7 @@ export function ConfiguracoesPage({
   onAtualizado,
   onErro,
   onAbrirConflito,
+  onIrAtualizacoes,
 }: ConfiguracoesPageProps) {
   const [nome, setNome] = useState(config.nome);
   const [nomePc, setNomePc] = useState(config.nomeDispositivo);
@@ -183,6 +186,13 @@ export function ConfiguracoesPage({
             Perfil local, sincronização entre PC A e PC B via Google Drive e API Gemini (Pay-as-you-go)
           </div>
         </div>
+        {onIrAtualizacoes && (
+          <div className="header-actions">
+            <button type="button" className="btn btn-sm" onClick={onIrAtualizacoes}>
+              <IconHistory size={15} /> Versão v{VERSAO_ATUAL_SISTEMA} · Ver atualizações
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="grid-2" style={{ alignItems: 'start' }}>

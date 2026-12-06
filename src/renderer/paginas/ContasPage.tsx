@@ -5,6 +5,7 @@ import type {
   Conta,
   LancamentoEnriquecido,
   ResumoInicio,
+  TipoConta,
 } from '@/compartilhado/tipos';
 import { formatarDataBR, formatarMesCurtoBR } from '@/dominio/datas';
 import { formatarMoeda } from '@/dominio/dinheiro';
@@ -47,7 +48,11 @@ export function ContasPage({
   onEditarLancamento,
   onExcluirLancamento,
 }: ContasPageProps) {
-  const [modalConta, setModalConta] = useState<{ aberto: boolean; conta?: Conta }>({
+  const [modalConta, setModalConta] = useState<{
+    aberto: boolean;
+    conta?: Conta;
+    tipoInicial?: TipoConta;
+  }>({
     aberto: false,
   });
   const [modalCartao, setModalCartao] = useState<{ aberto: boolean; cartao?: Cartao }>({
@@ -106,6 +111,16 @@ export function ContasPage({
               <IconTransfer /> Transferir
             </button>
           )}
+          {!resumo.contas.some((c) => c.tipo === 'carteira') && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setModalConta({ aberto: true, tipoInicial: 'carteira' })}
+              title="Criar conta de dinheiro físico em mãos"
+            >
+              <IconPlus size={14} /> Criar Carteira
+            </button>
+          )}
           <button
             type="button"
             className="btn"
@@ -126,9 +141,9 @@ export function ContasPage({
       <section className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Contas bancárias</h2>
+            <h2 className="card-title">Contas bancárias e carteira</h2>
             <div className="card-subtitle">
-              Corrija o saldo real sempre que conferir o app do banco
+              Contas correntes, poupanças e dinheiro físico em espécie (Carteira)
             </div>
           </div>
         </div>
@@ -155,7 +170,9 @@ export function ContasPage({
                 <div className="conta-info">
                   <div className="conta-nome">{c.nome}</div>
                   <div className="conta-meta">
-                    {nomeBanco(c.banco)} · {c.tipo === 'corrente' ? 'Conta corrente' : 'Poupança'}
+                    {c.tipo === 'carteira'
+                      ? 'Dinheiro físico · Sem vínculo bancário'
+                      : `${nomeBanco(c.banco)} · ${c.tipo === 'corrente' ? 'Conta corrente' : 'Poupança'}`}
                   </div>
                   <div className="conta-meta" style={{ marginTop: 4 }}>
                     Saldo base em {formatarDataBR(c.dataSaldoInicial)}:{' '}
@@ -361,6 +378,7 @@ export function ContasPage({
       {modalConta.aberto && (
         <ModalConta
           conta={modalConta.conta}
+          tipoInicial={modalConta.tipoInicial}
           hoje={resumo.hoje}
           onFechar={() => setModalConta({ aberto: false })}
           onSalvo={(msg) => {

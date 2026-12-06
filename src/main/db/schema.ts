@@ -6,7 +6,7 @@ import {
   MAPA_MIGRACAO_CATEGORIAS_V1,
 } from '@/dominio/categoriasPadrao';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export function inicializarBanco(db: Database.Database): void {
   db.pragma('journal_mode = WAL');
@@ -16,6 +16,13 @@ export function inicializarBanco(db: Database.Database): void {
 
   if (versaoAtual === 1) {
     migrarV1ParaV2(db);
+    migrarV2ParaV3(db);
+    db.pragma('foreign_keys = ON');
+    return;
+  }
+
+  if (versaoAtual === 2) {
+    migrarV2ParaV3(db);
     db.pragma('foreign_keys = ON');
     return;
   }
@@ -42,8 +49,8 @@ export function inicializarBanco(db: Database.Database): void {
     CREATE TABLE IF NOT EXISTS contas (
       id TEXT PRIMARY KEY,
       nome TEXT NOT NULL,
-      banco TEXT NOT NULL CHECK (banco IN ('caixa', 'bb', 'bradesco', 'mercadopago', 'nubank', 'asaas', 'outro')),
-      tipo TEXT NOT NULL CHECK (tipo IN ('corrente', 'poupanca')),
+      banco TEXT NOT NULL CHECK (banco IN ('caixa', 'bb', 'bradesco', 'mercadopago', 'nubank', 'asaas', 'carteira', 'outro')),
+      tipo TEXT NOT NULL CHECK (tipo IN ('corrente', 'poupanca', 'carteira')),
       saldo_inicial INTEGER NOT NULL DEFAULT 0,
       data_saldo_inicial TEXT NOT NULL,
       saldo_conferido_em TEXT NOT NULL,
@@ -53,7 +60,7 @@ export function inicializarBanco(db: Database.Database): void {
     CREATE TABLE IF NOT EXISTS cartoes (
       id TEXT PRIMARY KEY,
       nome TEXT NOT NULL,
-      banco TEXT NOT NULL CHECK (banco IN ('caixa', 'bb', 'bradesco', 'mercadopago', 'nubank', 'asaas', 'outro')),
+      banco TEXT NOT NULL CHECK (banco IN ('caixa', 'bb', 'bradesco', 'mercadopago', 'nubank', 'asaas', 'carteira', 'outro')),
       bandeira TEXT NOT NULL CHECK (bandeira IN ('visa', 'mastercard', 'elo', 'outra')),
       limite INTEGER NOT NULL CHECK (limite > 0),
       dia_fechamento INTEGER NOT NULL CHECK (dia_fechamento BETWEEN 1 AND 31),
@@ -291,7 +298,17 @@ export function inicializarBanco(db: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_contracheque_itens_cc ON contracheque_itens (contracheque_id);
 
-    PRAGMA user_version = 2;
+    CREATE TABLE IF NOT EXISTS aportes_metas (
+      id TEXT PRIMARY KEY,
+      meta_id TEXT NOT NULL REFERENCES metas(id) ON DELETE CASCADE,
+      valor INTEGER NOT NULL CHECK (valor > 0),
+      data TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_aportes_metas_data ON aportes_metas (data);
+
+    PRAGMA user_version = 3;
   `);
 
   semearDadosIniciais(db);
@@ -457,6 +474,46 @@ function migrarV1ParaV2(db: Database.Database): void {
     }
 
     db.exec('PRAGMA user_version = 2;');
+  });
+
+  tx();
+}
+
+function migrarV2ParaV3(db: Database.Database): void {
+  db.pragma('foreign_keys = OFF');
+
+  const tx = db.transaction(() => {
+    db.exec(`
+      CREATE TABLE contas_v3 (
+        id TEXT PRIMARY KEY,
+        nome TEXT NOT NULL,
+        banco TEXT NOT NULL CHECK (banco IN ('caixa', 'bb', 'bradesco', 'mercadopago', 'nubank', 'asaas', 'carteira', 'outro')),
+        tipo TEXT NOT NULL CHECK (tipo IN ('corrente', 'poupanca', 'carteira')),
+        saldo_inicial INTEGER NOT NULL DEFAULT 0,
+        data_saldo_inicial TEXT NOT NULL,
+        saldo_conferido_em TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      INSERT INTO contas_v3 (id, nome, banco, tipo, saldo_inicial, data_saldo_inicial, saldo_conferido_em, created_at)
+      SELECT id, nome, banco, tipo, saldo_inicial, data_saldo_inicial, saldo_conferido_em, created_at
+      FROM contas;
+
+      DROP TABLE contas;
+      ALTER TABLE contas_v3 RENAME TO contas;
+
+      CREATE TABLE IF NOT EXISTS aportes_metas (
+        id TEXT PRIMARY KEY,
+        meta_id TEXT NOT NULL REFERENCES metas(id) ON DELETE CASCADE,
+        valor INTEGER NOT NULL CHECK (valor > 0),
+        data TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_aportes_metas_data ON aportes_metas (data);
+
+      PRAGMA user_version = 3;
+    `);
   });
 
   tx();

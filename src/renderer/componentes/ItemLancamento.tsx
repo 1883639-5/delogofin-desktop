@@ -9,7 +9,7 @@ interface ItemLancamentoProps {
   categorias: Categoria[];
   permitirTrocaCategoria?: boolean;
   onTrocarCategoria?: (lancamentoId: string, categoriaId: string | null) => void;
-  onConfirmar?: (lancamentoId: string) => void;
+  onConfirmar?: (item: LancamentoEnriquecido) => void;
   onEditar?: (item: LancamentoEnriquecido) => void;
   onExcluir?: (item: LancamentoEnriquecido) => void;
 }
@@ -126,10 +126,14 @@ export function ItemLancamento({
           <button
             type="button"
             className="btn btn-sm btn-pine"
-            onClick={() => onConfirmar(item.id)}
-            title="Confirmar pagamento/recebimento"
+            onClick={() => onConfirmar(item)}
+            title={
+              item.tipo === 'receita'
+                ? 'Marcar como recebido e escolher a conta'
+                : 'Pagar agora e escolher a conta'
+            }
           >
-            <IconCheck size={13} />
+            <IconCheck size={13} /> {item.tipo === 'receita' ? 'Recebido' : 'Pagar agora'}
           </button>
         )}
         {onEditar && item.tipo !== 'transferencia' && item.tipo !== 'pagamento_fatura' && (

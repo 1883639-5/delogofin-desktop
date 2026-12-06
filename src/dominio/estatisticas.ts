@@ -2,12 +2,14 @@ import type {
   Cartao,
   Categoria,
   ClassificacaoGasto,
+  EstatisticasPizzaResultado,
+  FatiaPizzaCategoria,
   FaturaComTotais,
   LancamentoEnriquecido,
 } from '@/compartilhado/tipos';
 import type { Divida } from '@/compartilhado/tiposConsultor';
 import { formatarRotaCategoria } from './categoriasPadrao';
-import { montarDataComDiaAjustado, pad2 } from './datas';
+import { formatarMesAnoBR, montarDataComDiaAjustado, pad2 } from './datas';
 
 export type TipoFiltroEstatistica =
   | 'todos'
@@ -58,7 +60,7 @@ export interface LimiteCategoriaStatus {
 
 export interface AvisoVencimento {
   id: string;
-  tipo: 'fatura' | 'conta_prevista' | 'divida';
+  tipo: 'fatura' | 'conta_prevista' | 'receita_prevista' | 'divida';
   titulo: string;
   dataVencimento: string; // AAAA-MM-DD
   valor: number; // centavos
@@ -381,14 +383,15 @@ export function calcularAvisosVencimento(params: {
     }
   }
 
-  // 2. Despesas previstas em conta vencendo em até janelaDias ou vencidas
+  // 2. Despesas e receitas previstas em conta vencendo em até janelaDias ou vencidas
   for (const l of lancamentos) {
-    if (l.contaId === null || l.tipo !== 'despesa' || l.status !== 'previsto') continue;
+    if (l.contaId === null || l.status !== 'previsto') continue;
+    if (l.tipo !== 'despesa' && l.tipo !== 'receita') continue;
     const dias = diasDiferenca(hoje, l.data);
     if (dias <= janelaDias) {
       avisos.push({
-        id: `aviso-lanc-${l.id}`,
-        tipo: 'conta_prevista',
+        id: l.tipo === 'despesa' ? `aviso-lanc-${l.id}` : `aviso-rec-${l.id}`,
+        tipo: l.tipo === 'despesa' ? 'conta_prevista' : 'receita_prevista',
         titulo: l.descricao,
         dataVencimento: l.data,
         valor: l.valor,
@@ -421,4 +424,160 @@ export function calcularAvisosVencimento(params: {
   }
 
   return avisos.sort((a, b) => a.diasParaVencer - b.diasParaVencer);
+}
+
+/**
+ * Calcula fatias de gráfico de pizza por Categoria Raiz e Subcategorias (drill-down),
+ * aceitando filtro por Ano ('AAAA') ou Mês específico ('AAAA-MM') e origem opcional.
+ */
+export function calcularPizzaCategorias(params: {
+  periodo: string; // 'AAAA' ou 'AAAA-MM'
+  origem?: string; // 'todas' | 'conta:<id>' | 'cartao:<id>'
+  lancamentos: LancamentoEnriquecido[];
+  categorias: Categoria[];
+}): EstatisticasPizzaResultado {
+  const { periodo, origem = 'todas', lancamentos, categorias } = params;
+  const ehMes = /^\d{4}-\d{2}$/.test(periodo);
+  const periodoLabel = ehMes ? formatarMesAnoBR(periodo) : `Ano de ${periodo}`;
+
+  const catsMap = new Map(categorias.map((c) => [c.id, c]));
+  const filhasPorPai = new Map<string, Categoria[]>();
+  for (const c of categorias) {
+    if (c.parentId) {
+      const lista = filhasPorPai.get(c.parentId) ?? [];
+      lista.push(c);
+      filhasPorPai.set(c.parentId, lista);
+    }
+  }
+
+  let totalReceitas = 0;
+  const gastoDiretoPorCat = new Map<string, number>();
+  let gastoSemCategoria = 0;
+
+  for (const l of lancamentos) {
+    if (l.tipo === 'transferencia' || l.tipo === 'pagamento_fatura') continue;
+    if (ehMes) {
+      if (l.mesAtribuido !== periodo) continue;
+    } else if (!l.mesAtribuido.startsWith(`${periodo}-`)) {
+      continue;
+    }
+
+    if (origem.startsWith('conta:')) {
+      const cid = origem.slice('conta:'.length);
+      if (l.contaId !== cid) continue;
+    } else if (origem.startsWith('cartao:')) {
+      const ccid = origem.slice('cartao:'.length);
+      if (l.cartaoId !== ccid) continue;
+    }
+
+    if (l.tipo === 'receita') {
+      totalReceitas += l.valor;
+      continue;
+    }
+
+    const delta = l.tipo === 'despesa' ? l.valor : l.tipo === 'estorno' ? -l.valor : 0;
+    if (delta === 0) continue;
+
+    if (!l.categoriaId || !catsMap.has(l.categoriaId)) {
+      gastoSemCategoria += delta;
+    } else {
+      gastoDiretoPorCat.set(
+        l.categoriaId,
+        (gastoDiretoPorCat.get(l.categoriaId) ?? 0) + delta
+      );
+    }
+  }
+
+  const paisDespesa = categorias.filter((c) => c.tipo === 'despesa' && c.parentId === null);
+  const subcategoriasPorPai: Record<string, FatiaPizzaCategoria[]> = {};
+  const fatiasBrutas: Array<{
+    id: string;
+    nome: string;
+    cor: string;
+    icone: string;
+    valor: number;
+    temSubcategorias: boolean;
+  }> = [];
+
+  for (const pai of paisDespesa) {
+    const filhas = filhasPorPai.get(pai.id) ?? [];
+    const gastoDiretoPai = Math.max(0, gastoDiretoPorCat.get(pai.id) ?? 0);
+    const itensSub: Array<{ id: string; nome: string; cor: string; icone: string; valor: number }> =
+      [];
+
+    let somaFilhas = 0;
+    for (const filha of filhas) {
+      const valorFilha = Math.max(0, gastoDiretoPorCat.get(filha.id) ?? 0);
+      if (valorFilha > 0) {
+        somaFilhas += valorFilha;
+        itensSub.push({
+          id: filha.id,
+          nome: filha.nome,
+          cor: filha.cor,
+          icone: filha.icone,
+          valor: valorFilha,
+        });
+      }
+    }
+
+    const totalPai = gastoDiretoPai + somaFilhas;
+    if (totalPai <= 0) continue;
+
+    if (somaFilhas > 0 && gastoDiretoPai > 0) {
+      itensSub.push({
+        id: `${pai.id}:direto`,
+        nome: `${pai.nome} (Geral)`,
+        cor: pai.cor,
+        icone: pai.icone,
+        valor: gastoDiretoPai,
+      });
+    }
+
+    itensSub.sort((a, b) => b.valor - a.valor);
+    if (itensSub.length > 0) {
+      subcategoriasPorPai[pai.id] = itensSub.map((sub) => ({
+        ...sub,
+        percentual: Math.round((sub.valor / totalPai) * 1000) / 10,
+        temSubcategorias: false,
+      }));
+    }
+
+    fatiasBrutas.push({
+      id: pai.id,
+      nome: pai.nome,
+      cor: pai.cor,
+      icone: pai.icone,
+      valor: totalPai,
+      temSubcategorias: itensSub.length > 0,
+    });
+  }
+
+  const semCatLiquido = Math.max(0, gastoSemCategoria);
+  if (semCatLiquido > 0) {
+    fatiasBrutas.push({
+      id: 'sem-categoria',
+      nome: 'Sem categoria',
+      cor: '#6B7680',
+      icone: 'circle-dot',
+      valor: semCatLiquido,
+      temSubcategorias: false,
+    });
+  }
+
+  fatiasBrutas.sort((a, b) => b.valor - a.valor);
+  const totalDespesas = fatiasBrutas.reduce((acc, f) => acc + f.valor, 0);
+
+  const fatiasRaiz: FatiaPizzaCategoria[] = fatiasBrutas.map((f) => ({
+    ...f,
+    percentual: totalDespesas > 0 ? Math.round((f.valor / totalDespesas) * 1000) / 10 : 0,
+  }));
+
+  return {
+    periodo,
+    periodoLabel,
+    totalDespesas,
+    totalReceitas,
+    fatiasRaiz,
+    subcategoriasPorPai,
+  };
 }

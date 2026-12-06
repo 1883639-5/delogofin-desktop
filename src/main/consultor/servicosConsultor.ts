@@ -316,13 +316,43 @@ export class ServicoConsultor {
   public aportarMeta(entrada: unknown): MetaFinanceira {
     const dados = aportarMetaSchema.parse(entrada);
     const repo = this.getRepo();
-    const res = repo
-      .getDb()
-      .prepare('UPDATE metas SET valor_atual = valor_atual + ? WHERE id = ?')
-      .run(dados.valor, dados.id);
-    if (res.changes === 0) throw new Error('Meta não encontrada.');
+    const db = repo.getDb();
+    const dataAporte = dados.data ?? repo.hoje();
+    const agora = repo.agoraIso();
+
+    const tx = db.transaction(() => {
+      const res = db
+        .prepare('UPDATE metas SET valor_atual = valor_atual + ? WHERE id = ?')
+        .run(dados.valor, dados.id);
+      if (res.changes === 0) throw new Error('Meta não encontrada.');
+
+      db.prepare(
+        `INSERT INTO aportes_metas (id, meta_id, valor, data, created_at)
+         VALUES (?, ?, ?, ?, ?)`
+      ).run(crypto.randomUUID(), dados.id, dados.valor, dataAporte, agora);
+    });
+
+    tx();
     this.marcarAlteracao();
     return this.listarMetas().find((m) => m.id === dados.id)!;
+  }
+
+  public listarAportesMetas(): Array<{
+    id: string;
+    metaId: string;
+    valor: number;
+    data: string;
+  }> {
+    const rows = this.getRepo()
+      .getDb()
+      .prepare('SELECT id, meta_id, valor, data FROM aportes_metas ORDER BY data DESC')
+      .all() as Array<{ id: string; meta_id: string; valor: number; data: string }>;
+    return rows.map((r) => ({
+      id: r.id,
+      metaId: r.meta_id,
+      valor: r.valor,
+      data: r.data,
+    }));
   }
 
   public excluirMeta(id: string): void {

@@ -25,8 +25,16 @@ import {
   calcularAvisosVencimento,
   calcularEstatisticasAnuais,
   calcularLimitesCategoriasMes,
+  calcularPizzaCategorias,
 } from '@/dominio/estatisticas';
+import {
+  calcularDesempenhoMensal,
+  calcularHistoricoDesempenhoAno,
+  calcularProjecaoSeisMeses,
+  type ResumoContrachequeSimples,
+} from '@/dominio/desempenhoProjecao';
 import { montarFaturaComTotais } from '@/dominio/fatura';
+import { calcularSaldoConta } from '@/dominio/saldos';
 
 export interface OpcoesServicos {
   diretorioDados: string;
@@ -102,6 +110,31 @@ export class ServicosDelogoFin {
 
   public getRepositorio(): RepositorioDelogoFin {
     return this.repo;
+  }
+
+  private listarContrachequesSimples(): ResumoContrachequeSimples[] {
+    const rows = this.repo
+      .getDb()
+      .prepare(
+        `SELECT competencia, data_recebimento, bruto_total, liquido_total, consignados_total
+         FROM contracheques
+         ORDER BY competencia DESC`
+      )
+      .all() as Array<{
+      competencia: string;
+      data_recebimento: string;
+      bruto_total: number;
+      liquido_total: number;
+      consignados_total: number;
+    }>;
+
+    return rows.map((r) => ({
+      competencia: r.competencia,
+      dataRecebimento: r.data_recebimento,
+      brutoTotal: r.bruto_total,
+      liquidoTotal: r.liquido_total,
+      consignadosTotal: r.consignados_total,
+    }));
   }
 
   public async encerrarComSync(): Promise<void> {
@@ -194,8 +227,12 @@ export class ServicosDelogoFin {
       editarLancamento: async (dados) => this.repo.editarLancamento(dados),
       trocarCategoriaRapida: async (lancamentoId, categoriaId) =>
         this.repo.trocarCategoriaRapida(lancamentoId, categoriaId),
-      confirmarLancamento: async (lancamentoId) =>
-        this.repo.confirmarLancamento(lancamentoId),
+      confirmarLancamento: async (dadosOuId) =>
+        this.repo.confirmarLancamento(dadosOuId),
+      listarTodosLancamentosCalendario: async () => {
+        this.repo.completarRecorrenciasSempre();
+        return this.repo.listarLancamentosEnriquecidos();
+      },
       excluirLancamento: async (dados) => this.repo.excluirLancamento(dados),
 
       pagarFatura: async (dados) => this.repo.pagarFatura(dados),
@@ -264,6 +301,101 @@ export class ServicosDelogoFin {
       },
       definirLimiteCategoria: async (categoriaId, limiteMensal) =>
         this.repo.definirLimiteCategoria(categoriaId, limiteMensal),
+      obterPizzaCategorias: async (params) => {
+        this.repo.completarRecorrenciasSempre();
+        const periodo = params.periodo.trim();
+        if (!/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(periodo)) {
+          throw new Error('Período inválido. Use AAAA ou AAAA-MM.');
+        }
+        return calcularPizzaCategorias({
+          periodo,
+          origem: params.origem,
+          lancamentos: this.repo.listarLancamentosEnriquecidos(),
+          categorias: this.repo.listarCategorias(),
+        });
+      },
+      obterDesempenhoMensal: async (mesReferencia) => {
+        const mes = mesRefSchema.parse(mesReferencia);
+        this.repo.completarRecorrenciasSempre();
+        const hoje = this.repo.hoje();
+        const cfg = this.repo.obterConfig();
+        const lancsRaw = this.repo.listarTodosLancamentos();
+        const contasComSaldo = this.repo.listarContas().map((c) => ({
+          ...c,
+          saldo: calcularSaldoConta(c, lancsRaw, hoje),
+        }));
+        return calcularDesempenhoMensal({
+          mesReferencia: mes,
+          hoje,
+          rendaReferenciaConfig: cfg.rendaReferencia,
+          lancamentos: this.repo.listarLancamentosEnriquecidos(),
+          categorias: this.repo.listarCategorias(),
+          contasComSaldo,
+          dividas: this.consultor.listarDividas(),
+          metas: this.consultor.listarMetas(),
+          aportesMetas: this.consultor.listarAportesMetas(),
+          contracheques: this.listarContrachequesSimples(),
+        });
+      },
+      obterHistoricoDesempenho: async (ano) => {
+        const anoNum = Number(ano);
+        if (!Number.isInteger(anoNum) || anoNum < 2000 || anoNum > 2100) {
+          throw new Error('Ano inválido.');
+        }
+        this.repo.completarRecorrenciasSempre();
+        const hoje = this.repo.hoje();
+        const cfg = this.repo.obterConfig();
+        const lancsRaw = this.repo.listarTodosLancamentos();
+        const contasComSaldo = this.repo.listarContas().map((c) => ({
+          ...c,
+          saldo: calcularSaldoConta(c, lancsRaw, hoje),
+        }));
+        return calcularHistoricoDesempenhoAno({
+          ano: anoNum,
+          hoje,
+          rendaReferenciaConfig: cfg.rendaReferencia,
+          lancamentos: this.repo.listarLancamentosEnriquecidos(),
+          categorias: this.repo.listarCategorias(),
+          contasComSaldo,
+          dividas: this.consultor.listarDividas(),
+          metas: this.consultor.listarMetas(),
+          aportesMetas: this.consultor.listarAportesMetas(),
+          contracheques: this.listarContrachequesSimples(),
+        });
+      },
+      obterProjecaoSeisMeses: async (mesBase) => {
+        this.repo.completarRecorrenciasSempre();
+        const hoje = this.repo.hoje();
+        const base = mesBase ? mesRefSchema.parse(mesBase) : hoje.slice(0, 7);
+        const cfg = this.repo.obterConfig();
+        const lancsRaw = this.repo.listarTodosLancamentos();
+        const contasComSaldo = this.repo.listarContas().map((c) => ({
+          ...c,
+          saldo: calcularSaldoConta(c, lancsRaw, hoje),
+        }));
+        const faturasComTotais = this.repo.listarFaturas().map((f) =>
+          montarFaturaComTotais(
+            f,
+            lancsRaw.filter((l) => l.faturaId === f.id),
+            hoje
+          )
+        );
+        const contracheques = this.listarContrachequesSimples();
+        return calcularProjecaoSeisMeses({
+          mesBase: base,
+          hoje,
+          rendaReferenciaConfig: cfg.rendaReferencia,
+          contasComSaldo,
+          cartoes: this.repo.listarCartoes(),
+          faturasComTotais,
+          lancamentos: this.repo.listarLancamentosEnriquecidos(),
+          recorrenciasAtivas: this.repo.listarRecorrenciasAtivas(),
+          categorias: this.repo.listarCategorias(),
+          dividas: this.consultor.listarDividas(),
+          consignadosAtivos: this.contracheque.listarConsignados(base),
+          ultimoContracheque: contracheques[0] ?? null,
+        });
+      },
 
       // Contracheque (Olerite) e Consignados
       obterPainelContracheque: async (competencia) =>

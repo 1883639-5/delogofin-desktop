@@ -8,10 +8,11 @@ export const bancoSchema = z.enum([
   'mercadopago',
   'nubank',
   'asaas',
+  'carteira',
   'outro',
 ]);
 
-export const tipoContaSchema = z.enum(['corrente', 'poupanca']);
+export const tipoContaSchema = z.enum(['corrente', 'poupanca', 'carteira']);
 export const bandeiraSchema = z.enum(['visa', 'mastercard', 'elo', 'outra']);
 export const classificacaoSchema = z.enum(['essencial', 'ajustavel', 'superfluo']);
 export const duracaoRecorrenciaSchema = z.enum(['6', '12', '24', 'sempre']);
@@ -171,6 +172,13 @@ export const excluirLancamentoSchema = z.object({
   escopo: z.enum(['so_este', 'este_e_proximos', 'parcelamento_inteiro']).default('so_este'),
 });
 
+export const confirmarLancamentoDetalhadoSchema = z.object({
+  id: z.string().min(1),
+  contaId: z.string().min(1).optional(),
+  data: dataIsoSchema.optional(),
+  valor: centavosPositivosSchema.optional(),
+});
+
 export const pagarFaturaSchema = z.object({
   cartaoId: z.string().min(1),
   faturaId: z.string().min(1),
@@ -266,6 +274,7 @@ export const editarMetaSchema = criarMetaSchema.extend({
 export const aportarMetaSchema = z.object({
   id: z.string().min(1),
   valor: centavosPositivosSchema,
+  data: dataIsoSchema.optional(),
 });
 
 export const executarAlocacaoSchema = z.object({

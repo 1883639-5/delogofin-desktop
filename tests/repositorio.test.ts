@@ -386,4 +386,66 @@ describe('Repositório SQLite — Critérios de aceite end-to-end', () => {
 
     repo.fechar();
   });
+
+  it('suporta Conta Carteira, transferência Carteira <-> Banco e "Pagar agora / Recebido" alterando conta e data', () => {
+    const { repo } = criarRepoEmMemoria('2026-12-06T12:00:00.000Z');
+    const carteira = repo.criarConta({
+      nome: 'Carteira',
+      banco: 'carteira',
+      tipo: 'carteira',
+      saldoInicial: 50000, // R$ 500 em espécie
+      dataSaldoInicial: '2026-12-01',
+    });
+    const bradesco = repo.criarConta({
+      nome: 'Bradesco',
+      banco: 'bradesco',
+      tipo: 'corrente',
+      saldoInicial: 100000, // R$ 1.000
+      dataSaldoInicial: '2026-12-01',
+    });
+
+    // Transfere R$ 300 da Carteira para o Bradesco
+    const tr = repo.transferirEntreContas({
+      contaOrigemId: carteira.id,
+      contaDestinoId: bradesco.id,
+      valor: 30000,
+      data: '2026-12-06',
+    });
+    expect(tr.tipo).toBe('transferencia');
+
+    // Cria despesa prevista originalmente no Bradesco para dia 10/12
+    const { lancamentosCriados } = repo.criarLancamento({
+      modo: 'despesa',
+      descricao: 'Condomínio',
+      valor: 15000,
+      data: '2026-12-10',
+      contaId: bradesco.id,
+      categoriaId: 'sub-condominio',
+      repetir: true,
+      duracaoRecorrencia: '12',
+    });
+    expect(lancamentosCriados[0].status).toBe('previsto');
+
+    // Usuário clica "Pagar agora" no dia 06/12 (adiantado) escolhendo pagar com a Carteira!
+    const pagoAdiantado = repo.confirmarLancamento({
+      id: lancamentosCriados[0].id,
+      contaId: carteira.id,
+      data: '2026-12-06',
+      valor: 15000,
+    });
+    expect(pagoAdiantado.status).toBe('confirmado');
+    expect(pagoAdiantado.contaId).toBe(carteira.id);
+    expect(pagoAdiantado.data).toBe('2026-12-06');
+
+    const resumo = repo.obterResumoInicio('2026-12');
+    const saldoCarteira = resumo.contas.find((c) => c.id === carteira.id)!.saldo.saldoConfirmado;
+    const saldoBradesco = resumo.contas.find((c) => c.id === bradesco.id)!.saldo.saldoConfirmado;
+
+    // Carteira: 500 - 300 (transf) - 150 (condomínio) = R$ 50,00
+    expect(saldoCarteira).toBe(5000);
+    // Bradesco: 1.000 + 300 (transf) = R$ 1.300,00
+    expect(saldoBradesco).toBe(130000);
+
+    repo.fechar();
+  });
 });
