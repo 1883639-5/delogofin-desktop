@@ -206,8 +206,40 @@ export function ConfiguracoesPage({
           )}
 
           {statusSync?.mensagemErro && statusSync.estado !== 'conflito' && (
-            <div className="banner alerta" style={{ marginBottom: 14 }}>
-              {statusSync.mensagemErro}
+            <div
+              className="banner erro"
+              style={{
+                marginBottom: 14,
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                gap: 8,
+              }}
+            >
+              <div>{statusSync.mensagemErro}</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <a
+                  href={
+                    statusSync.mensagemErro.match(/https:\/\/[^\s),]+/)?.[0] ??
+                    'https://console.cloud.google.com/apis/library/drive.googleapis.com'
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-sm btn-primary"
+                  style={{ textDecoration: 'none' }}
+                >
+                  1. Ativar Google Drive API no Google Cloud
+                </a>
+                {statusSync.clientIdConfigurado && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={ocupadoSync}
+                    onClick={conectarDrive}
+                  >
+                    2. Reconectar e marcar permissão do Drive
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -233,6 +265,14 @@ export function ConfiguracoesPage({
                   onClick={sincronizarAgora}
                 >
                   <IconSync /> {ocupadoSync ? 'Sincronizando...' : 'Sincronizar agora'}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={ocupadoSync}
+                  onClick={conectarDrive}
+                >
+                  Reconectar e autorizar
                 </button>
                 <button type="button" className="btn btn-danger" onClick={desconectarDrive}>
                   Desconectar

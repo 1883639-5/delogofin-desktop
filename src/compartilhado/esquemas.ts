@@ -179,6 +179,23 @@ export const pagarFaturaSchema = z.object({
   data: dataIsoSchema,
 });
 
+export const moverFaturaCartaoSchema = z.object({
+  faturaOrigemId: z.string().min(1),
+  cartaoDestinoId: z.string().min(1),
+  mesReferenciaDestino: mesRefSchema.optional(),
+  moverParcelasFuturas: z.boolean().default(true),
+});
+
+export const alterarCompetenciaFaturaSchema = z.object({
+  faturaId: z.string().min(1),
+  novoMesReferencia: mesRefSchema,
+});
+
+export const excluirFaturaCompletaSchema = z.object({
+  faturaId: z.string().min(1),
+  incluirParcelasFuturas: z.boolean().default(true),
+});
+
 export const transferirSchema = z
   .object({
     contaOrigemId: z.string().min(1, 'Selecione a conta de origem'),

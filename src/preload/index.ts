@@ -26,6 +26,10 @@ const api: DelogoFinAPI = {
   editarCartao: (dados) => invocar('delogofin:editarCartao', dados),
   excluirCartao: (id) => invocar('delogofin:excluirCartao', id),
   listarFaturasCartao: (cartaoId) => invocar('delogofin:listarFaturasCartao', cartaoId),
+  obterDetalhesFatura: (faturaId) => invocar('delogofin:obterDetalhesFatura', faturaId),
+  moverFaturaParaOutroCartao: (dados) => invocar('delogofin:moverFaturaParaOutroCartao', dados),
+  alterarCompetenciaFatura: (dados) => invocar('delogofin:alterarCompetenciaFatura', dados),
+  excluirFaturaCompleta: (dados) => invocar('delogofin:excluirFaturaCompleta', dados),
 
   listarCategorias: () => invocar('delogofin:listarCategorias'),
   criarCategoria: (dados) => invocar('delogofin:criarCategoria', dados),

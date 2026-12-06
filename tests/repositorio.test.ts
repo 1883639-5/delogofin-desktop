@@ -316,4 +316,74 @@ describe('Repositório SQLite — Critérios de aceite end-to-end', () => {
 
     repo.fechar();
   });
+
+  it('permite mover fatura lançada no cartão errado para o cartão certo (incluindo parcelas futuras), mudar mês e excluir fatura', () => {
+    const { repo } = criarRepoEmMemoria('2026-12-10T15:00:00.000Z');
+    const ccErrado = repo.criarCartao({
+      nome: 'Bradesco Errado',
+      banco: 'bradesco',
+      bandeira: 'visa',
+      limite: 500000,
+      diaFechamento: 25,
+      diaVencimento: 5,
+      contaPagamentoId: null,
+    });
+    const ccCerto = repo.criarCartao({
+      nome: 'Caixa Certo',
+      banco: 'caixa',
+      bandeira: 'elo',
+      limite: 500000,
+      diaFechamento: 20,
+      diaVencimento: 8,
+      contaPagamentoId: null,
+    });
+
+    // Compra parcelada 3x lançada no cartão errado -> gera jan/2027, fev/2027 e mar/2027
+    repo.criarLancamento({
+      modo: 'cartao',
+      descricao: 'Geladeira 3x',
+      valor: 300000,
+      data: '2026-12-10',
+      cartaoId: ccErrado.id,
+      categoriaId: 'sub-moveis',
+      parcelas: 3,
+    });
+
+    const faturasErradoAntes = repo.listarFaturasComTotaisPorCartao(ccErrado.id);
+    expect(faturasErradoAntes).toHaveLength(3);
+
+    // Move fatura de jan/2027 (com moverParcelasFuturas = true) para o cartão certo!
+    const mov = repo.moverFaturaParaOutroCartao({
+      faturaOrigemId: faturasErradoAntes[0].id,
+      cartaoDestinoId: ccCerto.id,
+      mesReferenciaDestino: '2027-01',
+      moverParcelasFuturas: true,
+    });
+    expect(mov.movidos).toBe(3);
+
+    // Cartão errado ficou zerado e sem faturas vazias
+    expect(repo.listarFaturasComTotaisPorCartao(ccErrado.id)).toHaveLength(0);
+
+    // Cartão certo recebeu todas as 3 faturas (jan, fev, mar)
+    const faturasCerto = repo.listarFaturasComTotaisPorCartao(ccCerto.id);
+    expect(faturasCerto).toHaveLength(3);
+    expect(faturasCerto[0].totalLiquido).toBe(100000);
+
+    // Mudar competência de jan/2027 -> dez/2026 desloca o parcelamento
+    const fatAlterada = repo.alterarCompetenciaFatura({
+      faturaId: faturasCerto[0].id,
+      novoMesReferencia: '2026-12',
+    });
+    expect(fatAlterada.mesReferencia).toBe('2026-12');
+
+    // Excluir fatura inteira incluindo parcelas futuras limpa tudo
+    const del = repo.excluirFaturaCompleta({
+      faturaId: fatAlterada.id,
+      incluirParcelasFuturas: true,
+    });
+    expect(del.removidos).toBe(3);
+    expect(repo.listarFaturasComTotaisPorCartao(ccCerto.id)).toHaveLength(0);
+
+    repo.fechar();
+  });
 });

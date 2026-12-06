@@ -174,6 +174,14 @@ export class ServicosDelogoFin {
       },
       listarFaturasCartao: async (cartaoId) =>
         this.repo.listarFaturasComTotaisPorCartao(cartaoId),
+      obterDetalhesFatura: async (faturaId) =>
+        this.repo.obterDetalhesFatura(faturaId),
+      moverFaturaParaOutroCartao: async (dados) =>
+        this.repo.moverFaturaParaOutroCartao(dados),
+      alterarCompetenciaFatura: async (dados) =>
+        this.repo.alterarCompetenciaFatura(dados),
+      excluirFaturaCompleta: async (dados) =>
+        this.repo.excluirFaturaCompleta(dados),
 
       listarCategorias: async () => this.repo.listarCategorias(),
       criarCategoria: async (dados) => this.repo.criarCategoria(dados),

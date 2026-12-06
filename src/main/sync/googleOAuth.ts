@@ -111,6 +111,7 @@ export async function iniciarLoginGoogleDesktop(
           access_token?: string;
           refresh_token?: string;
           expires_in?: number;
+          scope?: string;
           error?: string;
           error_description?: string;
         };
@@ -119,6 +120,24 @@ export async function iniciarLoginGoogleDesktop(
           throw new Error(
             tokenJson.error_description ?? tokenJson.error ?? 'Falha ao trocar código por token.'
           );
+        }
+
+        if (tokenJson.scope && !tokenJson.scope.includes('drive')) {
+          finalizado = true;
+          res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(
+            paginaRetornoHtml(
+              false,
+              'Você não marcou a caixinha de permissão do Google Drive na tela do Google. Volte ao DelogoFin, clique em Conectar novamente e marque a permissão de arquivos.'
+            )
+          );
+          cleanup();
+          reject(
+            new Error(
+              'A caixinha de permissão do Google Drive não foi marcada na tela do Google. Clique em Conectar novamente e marque a opção de acesso aos arquivos do DelogoFin.'
+            )
+          );
+          return;
         }
 
         const accessToken = tokenJson.access_token;

@@ -37,6 +37,13 @@ export function DividasMetasPage({
   const [modalMeta, setModalMeta] = useState<{ aberto: boolean; meta?: MetaFinanceira }>({
     aberto: false,
   });
+  const [modalAporte, setModalAporte] = useState<MetaFinanceira | null>(null);
+  const [valorAporteTexto, setValorAporteTexto] = useState('200,00');
+  const [salvandoAporte, setSalvandoAporte] = useState(false);
+
+  const [modalAmortizar, setModalAmortizar] = useState<Divida | null>(null);
+  const [valorAmortizarTexto, setValorAmortizarTexto] = useState('');
+  const [salvandoAmortizacao, setSalvandoAmortizacao] = useState(false);
 
   // Campos modal dívida
   const [dNome, setDNome] = useState('');
@@ -129,23 +136,32 @@ export function DividasMetasPage({
     }
   }
 
-  async function amortizar(d: Divida) {
-    const entrada = window.prompt(
-      `Quanto você amortizou/pagou do saldo de "${d.nome}" (saldo atual ${formatarMoeda(d.saldo)})?`,
+  function amortizar(d: Divida) {
+    setModalAmortizar(d);
+    setValorAmortizarTexto(
       formatarMoedaSemSimbolo(d.pagamentoMinimo > 0 ? d.pagamentoMinimo : d.saldo)
     );
-    if (!entrada) return;
-    const valor = parsearCentavos(entrada);
+  }
+
+  async function confirmarAmortizacao(e: React.FormEvent) {
+    e.preventDefault();
+    if (!modalAmortizar) return;
+    const valor = parsearCentavos(valorAmortizarTexto);
     if (!valor || valor <= 0) {
-      onErro('Valor de amortização inválido.');
+      onErro('Informe um valor de amortização válido maior que zero.');
       return;
     }
+    setSalvandoAmortizacao(true);
     try {
-      await api.amortizarDivida({ id: d.id, valorAmortizado: valor });
-      onAtualizado(`Amortização de ${formatarMoeda(valor)} registrada.`);
+      await api.amortizarDivida({ id: modalAmortizar.id, valorAmortizado: valor });
+      const nomeDiv = modalAmortizar.nome;
+      setModalAmortizar(null);
+      onAtualizado(`Amortização de ${formatarMoeda(valor)} registrada em "${nomeDiv}".`);
       await carregar();
     } catch (err) {
       onErro(err instanceof Error ? err.message : 'Erro ao amortizar.');
+    } finally {
+      setSalvandoAmortizacao(false);
     }
   }
 
@@ -197,20 +213,32 @@ export function DividasMetasPage({
     }
   }
 
-  async function aportar(m: MetaFinanceira) {
-    const entrada = window.prompt(`Quanto deseja aportar em "${m.nome}"?`, '200,00');
-    if (!entrada) return;
-    const valor = parsearCentavos(entrada);
+  function aportar(m: MetaFinanceira) {
+    setModalAporte(m);
+    const falta = Math.max(0, m.valorAlvo - m.valorAtual);
+    const sugerido = falta > 0 ? Math.min(50000, falta) : 20000;
+    setValorAporteTexto(formatarMoedaSemSimbolo(sugerido));
+  }
+
+  async function confirmarAporte(e: React.FormEvent) {
+    e.preventDefault();
+    if (!modalAporte) return;
+    const valor = parsearCentavos(valorAporteTexto);
     if (!valor || valor <= 0) {
-      onErro('Valor inválido.');
+      onErro('Informe um valor de aporte válido maior que zero.');
       return;
     }
+    setSalvandoAporte(true);
     try {
-      await api.aportarMeta({ id: m.id, valor });
-      onAtualizado(`Aporte de ${formatarMoeda(valor)} registrado em "${m.nome}".`);
+      await api.aportarMeta({ id: modalAporte.id, valor });
+      const nomeMeta = modalAporte.nome;
+      setModalAporte(null);
+      onAtualizado(`Aporte de ${formatarMoeda(valor)} registrado em "${nomeMeta}"!`);
       await carregar();
     } catch (err) {
-      onErro(err instanceof Error ? err.message : 'Erro ao aportar.');
+      onErro(err instanceof Error ? err.message : 'Erro ao registrar aporte na meta.');
+    } finally {
+      setSalvandoAporte(false);
     }
   }
 
@@ -612,6 +640,151 @@ export function DividasMetasPage({
                 </button>
                 <button type="submit" className="btn btn-primary">
                   Salvar meta
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {modalAporte && (
+        <div className="modal-backdrop" onClick={() => setModalAporte(null)}>
+          <div
+            className="modal-panel"
+            style={{ maxWidth: 440 }}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2 className="modal-title">Aportar na meta — {modalAporte.nome}</h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setModalAporte(null)}
+              >
+                <IconClose />
+              </button>
+            </div>
+
+            <div className="banner" style={{ fontSize: 12.5, marginBottom: 4 }}>
+              <span>
+                Já guardado: <strong>{formatarMoeda(modalAporte.valorAtual)}</strong> · Alvo:{' '}
+                <strong>{formatarMoeda(modalAporte.valorAlvo)}</strong> · Falta:{' '}
+                <strong>{formatarMoeda(Math.max(0, modalAporte.valorAlvo - modalAporte.valorAtual))}</strong>
+              </span>
+            </div>
+
+            <form className="form-grid" onSubmit={confirmarAporte}>
+              <div className="field">
+                <label htmlFor="ap-valor">Quanto deseja aportar agora? (R$)</label>
+                <input
+                  id="ap-valor"
+                  className="input input-valor"
+                  placeholder="200,00"
+                  value={valorAporteTexto}
+                  onChange={(e) => setValorAporteTexto(e.target.value)}
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {[10000, 25000, 50000, 100000].map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setValorAporteTexto(formatarMoedaSemSimbolo(v))}
+                  >
+                    {formatarMoeda(v)}
+                  </button>
+                ))}
+                {modalAporte.valorAlvo > modalAporte.valorAtual && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      setValorAporteTexto(
+                        formatarMoedaSemSimbolo(modalAporte.valorAlvo - modalAporte.valorAtual)
+                      )
+                    }
+                  >
+                    Completar 100%
+                  </button>
+                )}
+              </div>
+
+              <div className="modal-footer">
+                <button type="button" className="btn" onClick={() => setModalAporte(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-pine" disabled={salvandoAporte}>
+                  {salvandoAporte ? 'Salvando...' : 'Confirmar aporte'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {modalAmortizar && (
+        <div className="modal-backdrop" onClick={() => setModalAmortizar(null)}>
+          <div
+            className="modal-panel"
+            style={{ maxWidth: 440 }}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2 className="modal-title">Amortizar — {modalAmortizar.nome}</h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setModalAmortizar(null)}
+              >
+                <IconClose />
+              </button>
+            </div>
+
+            <div className="banner alerta" style={{ fontSize: 12.5, marginBottom: 4 }}>
+              <span>
+                Saldo devedor atual: <strong>{formatarMoeda(modalAmortizar.saldo)}</strong>
+              </span>
+            </div>
+
+            <form className="form-grid" onSubmit={confirmarAmortizacao}>
+              <div className="field">
+                <label htmlFor="am-valor">Valor amortizado / pago (R$)</label>
+                <input
+                  id="am-valor"
+                  className="input input-valor"
+                  value={valorAmortizarTexto}
+                  onChange={(e) => setValorAmortizarTexto(e.target.value)}
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() =>
+                    setValorAmortizarTexto(formatarMoedaSemSimbolo(modalAmortizar.saldo))
+                  }
+                >
+                  Quitar saldo total ({formatarMoeda(modalAmortizar.saldo)})
+                </button>
+              </div>
+
+              <div className="modal-footer">
+                <button type="button" className="btn" onClick={() => setModalAmortizar(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-pine" disabled={salvandoAmortizacao}>
+                  {salvandoAmortizacao ? 'Salvando...' : 'Confirmar amortização'}
                 </button>
               </div>
             </form>

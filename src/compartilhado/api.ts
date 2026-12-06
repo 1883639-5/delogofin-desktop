@@ -4,6 +4,7 @@ import type {
   Categoria,
   ConfiguracaoUsuario,
   Conta,
+  DetalhesFaturaCartao,
   FaturaComTotais,
   FiltroExtrato,
   Lancamento,
@@ -73,6 +74,12 @@ export interface DelogoFinAPI {
   editarCartao: (dados: unknown) => Promise<Cartao>;
   excluirCartao: (id: string) => Promise<void>;
   listarFaturasCartao: (cartaoId: string) => Promise<FaturaComTotais[]>;
+  obterDetalhesFatura: (faturaId: string) => Promise<DetalhesFaturaCartao>;
+  moverFaturaParaOutroCartao: (
+    dados: unknown
+  ) => Promise<{ movidos: number; faturaDestinoId: string }>;
+  alterarCompetenciaFatura: (dados: unknown) => Promise<FaturaComTotais>;
+  excluirFaturaCompleta: (dados: unknown) => Promise<{ removidos: number }>;
 
   // Categorias
   listarCategorias: () => Promise<Categoria[]>;

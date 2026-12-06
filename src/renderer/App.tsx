@@ -180,7 +180,7 @@ export function App() {
   }
 
   async function clicarCardSync() {
-    if (!statusSync?.conectado) {
+    if (!statusSync?.conectado || statusSync.estado === 'erro') {
       setPagina('config');
       return;
     }
@@ -326,12 +326,16 @@ export function App() {
             {pagina === 'contas' && (
               <ContasPage
                 resumo={resumo}
+                categorias={categorias}
+                versaoRefresh={versaoRefresh}
                 onRecarregar={(msg) => {
                   if (msg) exibirToast(msg);
                   void carregarTudo();
                 }}
                 onErro={(msg) => exibirToast(msg, 'erro')}
                 onAbrirPagarFatura={abrirPagarFatura}
+                onEditarLancamento={setLancamentoEditando}
+                onExcluirLancamento={setLancamentoExcluindo}
               />
             )}
 

@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import type { Cartao, Conta, ResumoInicio } from '@/compartilhado/tipos';
+import type {
+  Cartao,
+  Categoria,
+  Conta,
+  LancamentoEnriquecido,
+  ResumoInicio,
+} from '@/compartilhado/tipos';
 import { formatarDataBR, formatarMesCurtoBR } from '@/dominio/datas';
 import { formatarMoeda } from '@/dominio/dinheiro';
 import { api } from '@/renderer/api';
 import {
   BadgeBandeira,
   IconEdit,
+  IconList,
   IconPlus,
   IconTransfer,
   IconTrash,
@@ -17,19 +24,28 @@ import {
   ModalConta,
   ModalTransferir,
 } from '@/renderer/componentes/ModaisContas';
+import { ModalGerenciarFaturas } from '@/renderer/componentes/ModalGerenciarFaturas';
 
 interface ContasPageProps {
   resumo: ResumoInicio;
+  categorias: Categoria[];
+  versaoRefresh: number;
   onRecarregar: (mensagem?: string) => void;
   onErro: (mensagem: string) => void;
   onAbrirPagarFatura: (cartaoId: string) => void;
+  onEditarLancamento: (item: LancamentoEnriquecido) => void;
+  onExcluirLancamento: (item: LancamentoEnriquecido) => void;
 }
 
 export function ContasPage({
   resumo,
+  categorias,
+  versaoRefresh,
   onRecarregar,
   onErro,
   onAbrirPagarFatura,
+  onEditarLancamento,
+  onExcluirLancamento,
 }: ContasPageProps) {
   const [modalConta, setModalConta] = useState<{ aberto: boolean; conta?: Conta }>({
     aberto: false,
@@ -38,6 +54,10 @@ export function ContasPage({
     aberto: false,
   });
   const [modalTransferir, setModalTransferir] = useState(false);
+  const [gerenciandoFaturas, setGerenciandoFaturas] = useState<{
+    cartao: Cartao;
+    faturaId?: string | null;
+  } | null>(null);
 
   async function excluirConta(conta: Conta) {
     if (
@@ -272,11 +292,20 @@ export function ContasPage({
                           marginBottom: 6,
                         }}
                       >
-                        Próximas faturas
+                        Próximas faturas (clique em uma fatura para editar)
                       </div>
                       <div className="faturas-strip">
                         {cc.proximasFaturas.map((f) => (
-                          <div key={f.id} className="fatura-mini">
+                          <button
+                            key={f.id}
+                            type="button"
+                            className="fatura-mini"
+                            style={{ textAlign: 'left', cursor: 'pointer' }}
+                            title="Clique para abrir e editar esta fatura"
+                            onClick={() =>
+                              setGerenciandoFaturas({ cartao: cc, faturaId: f.id })
+                            }
+                          >
                             <span className="fatura-mini-mes">
                               {formatarMesCurtoBR(f.mesReferencia)}
                             </span>
@@ -290,7 +319,7 @@ export function ContasPage({
                                   ? `Falta ${formatarMoeda(f.restante)}`
                                   : f.status}
                             </span>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -299,12 +328,21 @@ export function ContasPage({
                   <div
                     style={{
                       display: 'flex',
-                      justifyContent: 'flex-end',
+                      justifyContent: 'space-between',
+                      gap: 8,
                       paddingTop: 10,
                       marginTop: 'auto',
                       borderTop: '1px solid var(--line)',
+                      flexWrap: 'wrap',
                     }}
                   >
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setGerenciandoFaturas({ cartao: cc })}
+                    >
+                      <IconList size={14} /> Ver / Editar faturas
+                    </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-pine"
@@ -353,6 +391,21 @@ export function ContasPage({
             setModalTransferir(false);
             onRecarregar(msg);
           }}
+        />
+      )}
+
+      {gerenciandoFaturas && (
+        <ModalGerenciarFaturas
+          cartaoInicial={gerenciandoFaturas.cartao}
+          faturaInicialId={gerenciandoFaturas.faturaId}
+          todosCartoes={resumo.cartoes}
+          categorias={categorias}
+          versaoRefresh={versaoRefresh}
+          onFechar={() => setGerenciandoFaturas(null)}
+          onAtualizado={(msg) => onRecarregar(msg)}
+          onErro={onErro}
+          onEditarLancamento={onEditarLancamento}
+          onExcluirLancamento={onExcluirLancamento}
         />
       )}
     </>

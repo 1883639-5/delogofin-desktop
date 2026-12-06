@@ -45,6 +45,73 @@ export class GoogleDriveClient implements AdaptadorDrive {
     return fetch(url, { ...init, headers });
   }
 
+  private async lancarErroDriveDetalhado(resp: Response, acao: string): Promise<never> {
+    let corpoTexto = '';
+    try {
+      corpoTexto = await resp.text();
+    } catch {
+      // ignore
+    }
+
+    const clientId = this.cofre.ler().googleClientId ?? '';
+    const projNumMatch = clientId.match(/^(\d{6,})-/);
+    const projNum = projNumMatch ? projNumMatch[1] : null;
+
+    let reason = '';
+    let message = '';
+    try {
+      const parsed = JSON.parse(corpoTexto) as {
+        error?: {
+          message?: string;
+          status?: string;
+          errors?: Array<{ reason?: string; message?: string }>;
+          details?: Array<{ reason?: string }>;
+        };
+      };
+      message = parsed.error?.message ?? '';
+      reason =
+        parsed.error?.errors?.[0]?.reason ??
+        parsed.error?.details?.[0]?.reason ??
+        parsed.error?.status ??
+        '';
+    } catch {
+      message = corpoTexto.slice(0, 220);
+    }
+
+    if (resp.status === 403) {
+      const combinado = `${reason} ${message}`.toLowerCase();
+      if (
+        combinado.includes('accessnotconfigured') ||
+        combinado.includes('service_disabled') ||
+        combinado.includes('has not been used in project') ||
+        combinado.includes('is disabled')
+      ) {
+        const urlMatch = message.match(/https:\/\/console\.developers\.google\.com\/[^\s"]+/)?.[0];
+        const urlAtivar =
+          urlMatch ??
+          (projNum
+            ? `https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=${projNum}`
+            : 'https://console.cloud.google.com/apis/library/drive.googleapis.com');
+        throw new Error(
+          `A "Google Drive API" ainda está desativada no seu projeto do Google Cloud (HTTP 403). Ative-a no link: ${urlAtivar} , aguarde 1 minuto e clique em Sincronizar agora.`
+        );
+      }
+
+      if (
+        combinado.includes('insufficientpermissions') ||
+        combinado.includes('access_token_scope_insufficient') ||
+        combinado.includes('insufficient authentication scopes')
+      ) {
+        throw new Error(
+          'Permissão do Google Drive não foi marcada no login (HTTP 403). Vá em Configurações → Google Drive, clique em "Reconectar e autorizar" e marque a caixinha de permissão do Google Drive na tela do Google.'
+        );
+      }
+    }
+
+    const sufixo = message ? `: ${message}` : '.';
+    throw new Error(`${acao} (HTTP ${resp.status})${sufixo}`);
+  }
+
   private async buscarArquivoPorNome(
     nome: string,
     parentId?: string,
@@ -60,7 +127,7 @@ export class GoogleDriveClient implements AdaptadorDrive {
     );
 
     if (!resp.ok) {
-      throw new Error(`Erro ao consultar Google Drive (HTTP ${resp.status}).`);
+      await this.lancarErroDriveDetalhado(resp, 'Erro ao consultar Google Drive');
     }
 
     const data = (await resp.json()) as { files?: DriveFileEntry[] };
@@ -84,7 +151,10 @@ export class GoogleDriveClient implements AdaptadorDrive {
     });
 
     if (!resp.ok) {
-      throw new Error(`Não foi possível criar a pasta "${nome}" no Google Drive.`);
+      await this.lancarErroDriveDetalhado(
+        resp,
+        `Não foi possível criar a pasta "${nome}" no Google Drive`
+      );
     }
     const created = (await resp.json()) as { id: string };
     return created.id;
@@ -140,7 +210,10 @@ export class GoogleDriveClient implements AdaptadorDrive {
     });
 
     if (!resp.ok) {
-      throw new Error(`Falha ao enviar "${nome}" para o Google Drive (HTTP ${resp.status}).`);
+      await this.lancarErroDriveDetalhado(
+        resp,
+        `Falha ao enviar "${nome}" para o Google Drive`
+      );
     }
     const json = (await resp.json()) as { id: string };
     return json.id;
@@ -149,7 +222,7 @@ export class GoogleDriveClient implements AdaptadorDrive {
   private async baixarPorId(fileId: string): Promise<Buffer> {
     const resp = await this.fetchDrive(`${DRIVE_API}/files/${fileId}?alt=media`);
     if (!resp.ok) {
-      throw new Error(`Falha ao baixar arquivo do Google Drive (HTTP ${resp.status}).`);
+      await this.lancarErroDriveDetalhado(resp, 'Falha ao baixar arquivo do Google Drive');
     }
     const ab = await resp.arrayBuffer();
     return Buffer.from(ab);
@@ -221,7 +294,7 @@ export class GoogleDriveClient implements AdaptadorDrive {
     );
 
     if (!resp.ok) {
-      throw new Error(`Não foi possível listar backups (HTTP ${resp.status}).`);
+      await this.lancarErroDriveDetalhado(resp, 'Não foi possível listar backups');
     }
 
     const data = (await resp.json()) as { files?: DriveFileEntry[] };

@@ -5,6 +5,7 @@ import type {
   Categoria,
   ConfiguracaoUsuario,
   Conta,
+  DetalhesFaturaCartao,
   DuracaoRecorrencia,
   Fatura,
   FaturaComTotais,
@@ -16,6 +17,7 @@ import type {
 } from '@/compartilhado/tipos';
 import {
   atualizarConfigSchema,
+  alterarCompetenciaFaturaSchema,
   criarCartaoSchema,
   criarCategoriaSchema,
   criarContaSchema,
@@ -24,13 +26,16 @@ import {
   editarCategoriaSchema,
   editarContaSchema,
   editarLancamentoSchema,
+  excluirFaturaCompletaSchema,
   excluirLancamentoSchema,
+  moverFaturaCartaoSchema,
   pagarFaturaSchema,
   transferirSchema,
 } from '@/compartilhado/esquemas';
 import { extrairPartesData, hojeSaoPaulo, somarMeses } from '@/dominio/datas';
 import {
   calcularFaturaParaCompra,
+  calcularFaturaPorMesReferencia,
   calcularLimiteCartao,
   calcularStatusFatura,
   calcularTotaisFatura,
@@ -643,6 +648,219 @@ export class RepositorioDelogoFin {
       const daFatura = lancamentos.filter((l) => l.faturaId === f.id);
       return montarFaturaComTotais(f, daFatura, hoje);
     });
+  }
+
+  public obterDetalhesFatura(faturaId: string): DetalhesFaturaCartao {
+    const fatura = this.recomputarStatusFatura(faturaId);
+    if (!fatura) throw new Error('Fatura não encontrada.');
+    const cartao = this.obterCartao(fatura.cartaoId);
+    if (!cartao) throw new Error('Cartão da fatura não encontrado.');
+    const itens = this.listarLancamentosEnriquecidos().filter((l) => l.faturaId === faturaId);
+    return { fatura, cartao, itens };
+  }
+
+  private diferencaMeses(mesBase: string, mesAlvo: string): number {
+    const aAno = Number.parseInt(mesBase.slice(0, 4), 10);
+    const aMes = Number.parseInt(mesBase.slice(5, 7), 10);
+    const bAno = Number.parseInt(mesAlvo.slice(0, 4), 10);
+    const bMes = Number.parseInt(mesAlvo.slice(5, 7), 10);
+    return (bAno - aAno) * 12 + (bMes - aMes);
+  }
+
+  private removerFaturaSeVazia(faturaId: string): void {
+    const c = (
+      this.db
+        .prepare('SELECT COUNT(*) as c FROM lancamentos WHERE fatura_id = ?')
+        .get(faturaId) as { c: number }
+    ).c;
+    if (c === 0) {
+      this.db.prepare('DELETE FROM faturas WHERE id = ?').run(faturaId);
+    } else {
+      this.recomputarStatusFatura(faturaId);
+    }
+  }
+
+  public moverFaturaParaOutroCartao(entrada: unknown): {
+    movidos: number;
+    faturaDestinoId: string;
+  } {
+    const dados = moverFaturaCartaoSchema.parse(entrada);
+    const origRow = this.db
+      .prepare('SELECT * FROM faturas WHERE id = ?')
+      .get(dados.faturaOrigemId) as FaturaRow | undefined;
+    if (!origRow) throw new Error('Fatura de origem não encontrada.');
+
+    const cartaoDestino = this.obterCartao(dados.cartaoDestinoId);
+    if (!cartaoDestino) throw new Error('Cartão de destino não encontrado.');
+
+    const mesAlvo = dados.mesReferenciaDestino ?? origRow.mes_referencia;
+    if (cartaoDestino.id === origRow.cartao_id && mesAlvo === origRow.mes_referencia) {
+      throw new Error('Selecione outro cartão ou outro mês de referência para mover a fatura.');
+    }
+
+    const tx = this.db.transaction(() => {
+      const cicloDestino = calcularFaturaPorMesReferencia(
+        mesAlvo,
+        cartaoDestino.diaFechamento,
+        cartaoDestino.diaVencimento
+      );
+      const faturaDestino = this.garantirFatura(cartaoDestino.id, cicloDestino);
+
+      const lancsFatura = this.db
+        .prepare('SELECT * FROM lancamentos WHERE fatura_id = ?')
+        .all(origRow.id) as LancamentoRow[];
+
+      const faturasAfetadas = new Set<string>([faturaDestino.id]);
+      const faturasOriginaisParaLimpar = new Set<string>([origRow.id]);
+      const gruposParcelasIds = new Set<string>();
+      const recorrenciasIds = new Set<string>();
+      let movidos = 0;
+
+      for (const l of lancsFatura) {
+        if (l.grupo_parcelas_id) gruposParcelasIds.add(l.grupo_parcelas_id);
+        if (l.recorrencia_id) recorrenciasIds.add(l.recorrencia_id);
+
+        if (l.cartao_id !== null) {
+          this.db
+            .prepare('UPDATE lancamentos SET cartao_id = ?, fatura_id = ? WHERE id = ?')
+            .run(cartaoDestino.id, faturaDestino.id, l.id);
+        } else {
+          // pagamento_fatura vinculado à conta bancária
+          this.db
+            .prepare('UPDATE lancamentos SET fatura_id = ? WHERE id = ?')
+            .run(faturaDestino.id, l.id);
+        }
+        movidos += 1;
+      }
+
+      if (dados.moverParcelasFuturas && gruposParcelasIds.size > 0) {
+        const faturasMap = new Map(this.listarFaturas().map((f) => [f.id, f]));
+
+        for (const gid of gruposParcelasIds) {
+          this.db
+            .prepare('UPDATE grupos_parcelas SET cartao_id = ? WHERE id = ?')
+            .run(cartaoDestino.id, gid);
+
+          const irmaos = this.db
+            .prepare('SELECT * FROM lancamentos WHERE grupo_parcelas_id = ? AND fatura_id != ?')
+            .all(gid, faturaDestino.id) as LancamentoRow[];
+
+          for (const irmao of irmaos) {
+            const fatAntiga = irmao.fatura_id ? faturasMap.get(irmao.fatura_id) : null;
+            const offset = fatAntiga
+              ? this.diferencaMeses(origRow.mes_referencia, fatAntiga.mesReferencia)
+              : 0;
+            const novoMesIrmao = somarMeses(mesAlvo, offset);
+            const cicloIrmao = calcularFaturaPorMesReferencia(
+              novoMesIrmao,
+              cartaoDestino.diaFechamento,
+              cartaoDestino.diaVencimento
+            );
+            const fatDestIrmao = this.garantirFatura(cartaoDestino.id, cicloIrmao);
+            if (irmao.fatura_id) faturasOriginaisParaLimpar.add(irmao.fatura_id);
+            faturasAfetadas.add(fatDestIrmao.id);
+
+            this.db
+              .prepare('UPDATE lancamentos SET cartao_id = ?, fatura_id = ? WHERE id = ?')
+              .run(cartaoDestino.id, fatDestIrmao.id, irmao.id);
+            movidos += 1;
+          }
+        }
+      }
+
+      if (cartaoDestino.id !== origRow.cartao_id && recorrenciasIds.size > 0) {
+        for (const rid of recorrenciasIds) {
+          this.db
+            .prepare('UPDATE recorrencias SET cartao_id = ? WHERE id = ? AND cartao_id IS NOT NULL')
+            .run(cartaoDestino.id, rid);
+        }
+      }
+
+      for (const fidOrig of faturasOriginaisParaLimpar) {
+        if (fidOrig !== faturaDestino.id) {
+          this.removerFaturaSeVazia(fidOrig);
+        }
+      }
+      for (const fidDest of faturasAfetadas) {
+        this.recomputarStatusFatura(fidDest);
+      }
+
+      return { movidos, faturaDestinoId: faturaDestino.id };
+    });
+
+    const resultado = tx();
+    this.marcarAlteracaoPendente();
+    return resultado;
+  }
+
+  public alterarCompetenciaFatura(entrada: unknown): FaturaComTotais {
+    const dados = alterarCompetenciaFaturaSchema.parse(entrada);
+    const origRow = this.db
+      .prepare('SELECT * FROM faturas WHERE id = ?')
+      .get(dados.faturaId) as FaturaRow | undefined;
+    if (!origRow) throw new Error('Fatura não encontrada.');
+
+    const { faturaDestinoId } = this.moverFaturaParaOutroCartao({
+      faturaOrigemId: origRow.id,
+      cartaoDestinoId: origRow.cartao_id,
+      mesReferenciaDestino: dados.novoMesReferencia,
+      moverParcelasFuturas: true,
+    });
+
+    return this.recomputarStatusFatura(faturaDestinoId)!;
+  }
+
+  public excluirFaturaCompleta(entrada: unknown): { removidos: number } {
+    const dados = excluirFaturaCompletaSchema.parse(entrada);
+    const origRow = this.db
+      .prepare('SELECT * FROM faturas WHERE id = ?')
+      .get(dados.faturaId) as FaturaRow | undefined;
+    if (!origRow) throw new Error('Fatura não encontrada.');
+
+    const tx = this.db.transaction(() => {
+      let removidos = 0;
+      const faturasParaChecar = new Set<string>();
+
+      if (dados.incluirParcelasFuturas) {
+        const grupos = this.db
+          .prepare(
+            'SELECT DISTINCT grupo_parcelas_id FROM lancamentos WHERE fatura_id = ? AND grupo_parcelas_id IS NOT NULL'
+          )
+          .all(origRow.id) as Array<{ grupo_parcelas_id: string }>;
+
+        for (const g of grupos) {
+          const outrasFats = this.db
+            .prepare('SELECT DISTINCT fatura_id FROM lancamentos WHERE grupo_parcelas_id = ? AND fatura_id IS NOT NULL')
+            .all(g.grupo_parcelas_id) as Array<{ fatura_id: string }>;
+          for (const f of outrasFats) {
+            if (f.fatura_id !== origRow.id) faturasParaChecar.add(f.fatura_id);
+          }
+
+          const delGrp = this.db
+            .prepare('DELETE FROM lancamentos WHERE grupo_parcelas_id = ?')
+            .run(g.grupo_parcelas_id);
+          removidos += delGrp.changes;
+          this.db.prepare('DELETE FROM grupos_parcelas WHERE id = ?').run(g.grupo_parcelas_id);
+        }
+      }
+
+      const delResto = this.db
+        .prepare('DELETE FROM lancamentos WHERE fatura_id = ?')
+        .run(origRow.id);
+      removidos += delResto.changes;
+
+      this.db.prepare('DELETE FROM faturas WHERE id = ?').run(origRow.id);
+
+      for (const fid of faturasParaChecar) {
+        this.removerFaturaSeVazia(fid);
+      }
+
+      return removidos;
+    });
+
+    const removidos = tx();
+    this.marcarAlteracaoPendente();
+    return { removidos };
   }
 
   // ==================== CATEGORIAS ====================

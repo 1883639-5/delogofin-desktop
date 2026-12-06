@@ -147,6 +147,12 @@ export interface FaturaComTotais extends Fatura {
   restante: number;
 }
 
+export interface DetalhesFaturaCartao {
+  fatura: FaturaComTotais;
+  cartao: Cartao;
+  itens: LancamentoEnriquecido[];
+}
+
 export interface LimiteCartaoCalculado {
   cartaoId: string;
   limite: number;
