@@ -1,60 +1,223 @@
-:root,
-[data-tema='claro'] {
-  --bg: #eef0ec;
-  --surface: #ffffff;
-  --surface-2: #f6f7f4;
-  --ink: #16202b;
-  --muted: #6b7680;
-  --line: #dde1dc;
-
-  --pine: #1f6f5c;
-  --pine-soft: #dcede6;
-  --coral: #e2553f;
-  --coral-soft: #fbe3de;
-  --lime: #d4f06a;
-  --lime-hover: #c7e74d;
-  --lime-ink: #16202b;
-  --amber: #e9a92e;
-  --amber-soft: #fcf1d6;
-  --slate-bar: #3d5467;
-
-  --shadow-sm: 0 1px 2px rgba(22, 32, 43, 0.05);
-  --shadow-md: 0 8px 24px rgba(22, 32, 43, 0.07);
-  --shadow-lg: 0 20px 48px rgba(22, 32, 43, 0.16);
-  --backdrop: rgba(15, 21, 27, 0.45);
-}
-
-[data-tema='escuro'] {
-  --bg: #0f151b;
-  --surface: #17202a;
-  --surface-2: #1d2732;
-  --ink: #e7ecea;
-  --muted: #8c98a2;
-  --line: #26323d;
-
-  --pine: #55c29f;
-  --pine-soft: #173a31;
-  --coral: #ff7a63;
-  --coral-soft: #3a211d;
-  --lime: #d4f06a;
-  --lime-hover: #def585;
-  --lime-ink: #16202b;
-  --amber: #f2bc4b;
-  --amber-soft: #362c18;
-  --slate-bar: #6b879e;
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.34);
-  --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.55);
-  --backdrop: rgba(4, 8, 12, 0.72);
-}
+/* ==========================================================================
+   DELOGOFIN DESIGN SYSTEM v2 — CODE & CHILL EDITION
+   Modelos selecionáveis em tempo real:
+     1. [data-modelo='embrix'] — Carvão Studio + Laranja Vermilion (#FF5B1F)
+     2. [data-modelo='fusao']  — Fusão DelogoFin (Esmeralda + Lima + Vidro Sutil)
+   ========================================================================== */
 
 :root {
-  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
-  --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --radius-xs: 7px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-stage: 22px;
   --radius-pill: 999px;
-  --sidebar-w: 256px;
+
+  --sidebar-w: 248px;
+  --sidebar-collapsed-w: 76px;
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ==================== MODELO 4 (PADRÃO): FUSÃO DELOGOFIN — CLARO ==================== */
+:root,
+[data-modelo='fusao'][data-tema='claro'],
+[data-tema='claro'] {
+  --outer-bg: #101f1a;
+  --side-bg: #101f1a;
+  --side-2: #1a3029;
+  --side-3: #152721;
+  --side-line: rgba(255, 255, 255, 0.09);
+  --side-ink: #eff6f3;
+  --side-muted: #94afa6;
+  --side-pill: #faf7f2;
+  --side-pill-ink: #101f1a;
+
+  --bg: #f3f5f2;
+  --stage-glow:
+    radial-gradient(880px 420px at 88% 0%, rgba(25, 115, 91, 0.075), transparent 62%),
+    radial-gradient(640px 360px at 8% 100%, rgba(212, 240, 106, 0.12), transparent 58%);
+  --surface: rgba(255, 255, 255, 0.88);
+  --surface-solid: #ffffff;
+  --surface-2: #ecf0ec;
+  --well: #dfe6e0;
+
+  --ink: #111a17;
+  --ink-2: #35453f;
+  --muted: #5d6e67;
+  --line: rgba(17, 26, 23, 0.085);
+  --line-strong: rgba(17, 26, 23, 0.16);
+  --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  --accent: #19735b;
+  --accent-hover: #145e4a;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(25, 115, 91, 0.12);
+
+  --pine: #186b54;
+  --pine-soft: rgba(24, 107, 84, 0.12);
+  --coral: #d14130;
+  --coral-soft: rgba(209, 65, 48, 0.11);
+  --lime: #d4f06a;
+  --lime-hover: #c7e74d;
+  --lime-ink: #101f1a;
+  --amber: #b47104;
+  --amber-soft: rgba(217, 148, 18, 0.14);
+  --slate-bar: #496478;
+
+  --shadow-sm: 0 1px 2px rgba(17, 26, 23, 0.04), 0 6px 16px -8px rgba(17, 26, 23, 0.07);
+  --shadow-md: 0 12px 30px -12px rgba(17, 26, 23, 0.12), 0 2px 6px rgba(17, 26, 23, 0.04);
+  --shadow-lg: 0 24px 54px -12px rgba(10, 18, 15, 0.24);
+  --backdrop: rgba(9, 15, 13, 0.52);
+}
+
+/* ==================== MODELO 4: FUSÃO DELOGOFIN — ESCURO ==================== */
+[data-modelo='fusao'][data-tema='escuro'],
+[data-tema='escuro'] {
+  --outer-bg: #080c0f;
+  --side-bg: #080c0f;
+  --side-2: #15211f;
+  --side-3: #101917;
+  --side-line: rgba(241, 246, 244, 0.08);
+  --side-ink: #eff5f3;
+  --side-muted: #82958f;
+  --side-pill: #182723;
+  --side-pill-ink: #d4f06a;
+
+  --bg: #0f1519;
+  --stage-glow:
+    radial-gradient(900px 440px at 88% 0%, rgba(92, 224, 160, 0.085), transparent 62%),
+    radial-gradient(620px 380px at 8% 100%, rgba(212, 240, 106, 0.05), transparent 60%);
+  --surface: rgba(23, 32, 38, 0.84);
+  --surface-solid: #172026;
+  --surface-2: #1f2b33;
+  --well: #273640;
+
+  --ink: #f1f6f4;
+  --ink-2: #cbd6d3;
+  --muted: #8ea19b;
+  --line: rgba(241, 246, 244, 0.085);
+  --line-strong: rgba(241, 246, 244, 0.16);
+  --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  --accent: #1f8a6e;
+  --accent-hover: #249e7e;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(31, 138, 110, 0.22);
+
+  --pine: #5ce0a0;
+  --pine-soft: rgba(92, 224, 160, 0.14);
+  --coral: #ff7a68;
+  --coral-soft: rgba(255, 122, 104, 0.15);
+  --lime: #d4f06a;
+  --lime-hover: #def585;
+  --lime-ink: #0a1310;
+  --amber: #f4bf58;
+  --amber-soft: rgba(244, 191, 88, 0.15);
+  --slate-bar: #648299;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.26);
+  --shadow-md: 0 14px 34px -10px rgba(0, 0, 0, 0.46);
+  --shadow-lg: 0 28px 64px -12px rgba(0, 0, 0, 0.68);
+  --backdrop: rgba(3, 7, 10, 0.74);
+}
+
+/* ==================== MODELO 1: EMBRIX — ESCURO (FIEL AO DEMO) ==================== */
+[data-modelo='embrix'][data-tema='escuro'] {
+  --outer-bg: #0c0c0b;
+  --side-bg: #0c0c0b;
+  --side-2: #23221f;
+  --side-3: #1a1917;
+  --side-line: #2b2927;
+  --side-ink: #f2f0ee;
+  --side-muted: #98938d;
+  --side-pill: #23221f;
+  --side-pill-ink: #f2f0ee;
+
+  --bg: #141312;
+  --stage-glow:
+    radial-gradient(880px 420px at 88% 0%, rgba(255, 91, 31, 0.085), transparent 62%);
+  --surface: rgba(31, 30, 29, 0.9);
+  --surface-solid: #1f1e1d;
+  --surface-2: #292826;
+  --well: #32312f;
+
+  --ink: #f2f0ee;
+  --ink-2: #d2cfcb;
+  --muted: #a9a49e;
+  --line: rgba(242, 240, 238, 0.08);
+  --line-strong: rgba(242, 240, 238, 0.16);
+  --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+
+  --accent: #ff5b1f;
+  --accent-hover: #eb5419;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(255, 91, 31, 0.18);
+
+  --pine: #6fd18d;
+  --pine-soft: rgba(111, 209, 141, 0.15);
+  --coral: #ff8f9c;
+  --coral-soft: rgba(255, 143, 156, 0.16);
+  --lime: #ff5b1f;
+  --lime-hover: #ff6e38;
+  --lime-ink: #ffffff;
+  --amber: #f2c062;
+  --amber-soft: rgba(242, 192, 98, 0.16);
+  --slate-bar: #7c7770;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 14px 34px -10px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 28px 64px -12px rgba(0, 0, 0, 0.72);
+  --backdrop: rgba(6, 5, 5, 0.76);
+}
+
+/* ==================== MODELO 1: EMBRIX — CLARO (FIEL AO DEMO) ==================== */
+[data-modelo='embrix'][data-tema='claro'] {
+  --outer-bg: #131211;
+  --side-bg: #131211;
+  --side-2: #2a2825;
+  --side-3: #201f1d;
+  --side-line: #34322e;
+  --side-ink: #f3f2f1;
+  --side-muted: #9e9890;
+  --side-pill: #2a2825;
+  --side-pill-ink: #ffffff;
+
+  --bg: #f2f0ed;
+  --stage-glow:
+    radial-gradient(880px 420px at 88% 0%, rgba(255, 91, 31, 0.075), transparent 62%);
+  --surface: rgba(252, 251, 251, 0.92);
+  --surface-solid: #fcfbfb;
+  --surface-2: #f5f4f3;
+  --well: #ebeae7;
+
+  --ink: #1b1813;
+  --ink-2: #433e37;
+  --muted: #696259;
+  --line: rgba(27, 24, 19, 0.085);
+  --line-strong: rgba(27, 24, 19, 0.16);
+  --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  --accent: #ff5b1f;
+  --accent-hover: #e54e14;
+  --accent-ink: #ffffff;
+  --accent-soft: #fce8e1;
+
+  --pine: #23703a;
+  --pine-soft: rgba(35, 112, 58, 0.13);
+  --coral: #b0293d;
+  --coral-soft: rgba(176, 41, 61, 0.12);
+  --lime: #ff5b1f;
+  --lime-hover: #eb5419;
+  --lime-ink: #ffffff;
+  --amber: #8c5d00;
+  --amber-soft: rgba(217, 148, 18, 0.15);
+  --slate-bar: #6b645b;
+
+  --shadow-sm: 0 1px 2px rgba(27, 24, 19, 0.05), 0 8px 20px -10px rgba(27, 24, 19, 0.08);
+  --shadow-md: 0 14px 32px -12px rgba(27, 24, 19, 0.12);
+  --shadow-lg: 0 26px 56px -12px rgba(20, 17, 14, 0.26);
+  --backdrop: rgba(14, 12, 10, 0.52);
 }

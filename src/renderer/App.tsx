@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type {
   Categoria,
   FaturaComTotais,
@@ -10,6 +10,13 @@ import type {
 import { mesAtualSaoPaulo } from '@/dominio/datas';
 import { api } from '@/renderer/api';
 import { Navegacao, type PaginaId } from '@/renderer/componentes/Navegacao';
+import {
+  IconBell,
+  IconMoon,
+  IconPlus,
+  IconSun,
+} from '@/renderer/componentes/Icones';
+import { executarComTransicaoCircular } from '@/renderer/componentes/AnimacoesVisuais';
 import {
   ModalConfirmarPrevisto,
   ModalEditarLancamento,
@@ -46,6 +53,32 @@ function aplicarTemaNoDom(tema: TemaPreferencia) {
   document.documentElement.dataset.tema = escuro ? 'escuro' : 'claro';
 }
 
+export type ModeloVisualId = 'embrix' | 'fusao';
+
+function aplicarModeloNoDom(modelo: ModeloVisualId) {
+  try {
+    localStorage.setItem('delogofin:modelo', modelo);
+  } catch {
+    // ignore
+  }
+  document.documentElement.dataset.modelo = modelo;
+}
+
+const ROTULOS_PAGINA: Record<PaginaId, string> = {
+  inicio: 'Visão Geral',
+  extrato: 'Extrato',
+  calendario: 'Calendário Financeiro',
+  contracheque: 'Contracheque & Consignados',
+  importar: 'Importar & Conciliar',
+  consultor: 'Consultor IA & Projeção 6M',
+  estatisticas: 'Estatísticas & Desempenho',
+  dividas: 'Dívidas & Metas',
+  contas: 'Contas, Carteira & Cartões',
+  categorias: 'Categorias & Subcategorias',
+  config: 'Configurações',
+  atualizacoes: 'Histórico de Atualizações',
+};
+
 export function App() {
   const [pagina, setPagina] = useState<PaginaId>('inicio');
   const [mesReferencia, setMesReferencia] = useState<string>(() => mesAtualSaoPaulo());
@@ -61,6 +94,27 @@ export function App() {
       return 'sistema';
     }
   });
+
+  const [modeloVisual, setModeloVisual] = useState<ModeloVisualId>(() => {
+    try {
+      const salvo = localStorage.getItem('delogofin:modelo');
+      return salvo === 'embrix' || salvo === 'fusao' ? salvo : 'fusao';
+    } catch {
+      return 'fusao';
+    }
+  });
+
+  const [sidebarRecolhida, setSidebarRecolhida] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('delogofin:sidebarRecolhida') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    aplicarModeloNoDom(modeloVisual);
+  }, [modeloVisual]);
 
   // Modais globais
   const [novoLancamentoModo, setNovoLancamentoModo] = useState<ModoNovoLancamento | null>(
@@ -149,14 +203,36 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  async function mudarTema(novoTema: TemaPreferencia) {
-    setTema(novoTema);
-    aplicarTemaNoDom(novoTema);
+  async function mudarTema(novoTema: TemaPreferencia, ev?: React.MouseEvent) {
+    executarComTransicaoCircular(ev ?? null, () => {
+      setTema(novoTema);
+      aplicarTemaNoDom(novoTema);
+    });
     try {
       await api.atualizarConfig({ tema: novoTema });
     } catch {
       // Tema local já aplicado
     }
+  }
+
+  function mudarModeloVisual(novoModelo: ModeloVisualId, ev?: React.MouseEvent) {
+    if (novoModelo === modeloVisual) return;
+    executarComTransicaoCircular(ev ?? null, () => {
+      setModeloVisual(novoModelo);
+      aplicarModeloNoDom(novoModelo);
+    });
+  }
+
+  function alternarSidebarRecolhida() {
+    setSidebarRecolhida((atual) => {
+      const novo = !atual;
+      try {
+        localStorage.setItem('delogofin:sidebarRecolhida', novo ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return novo;
+    });
   }
 
   async function abrirPagarFatura(cartaoId: string) {
@@ -233,8 +309,16 @@ export function App() {
     ? resumo?.cartoes.find((c) => c.id === pagandoFatura.cartaoId) ?? null
     : null;
 
+  const totalAlertasTopo =
+    resumo?.avisosVencimento?.length ?? resumo?.previstosVencidos.length ?? 0;
+  const temaEscuroAtivo =
+    tema === 'escuro' ||
+    (tema === 'sistema' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${sidebarRecolhida ? 'sidebar-recolhida' : ''}`}>
       <Navegacao
         pagina={pagina}
         onMudarPagina={setPagina}
@@ -243,10 +327,83 @@ export function App() {
         onMudarTema={mudarTema}
         statusSync={statusSync}
         onClicarSync={clicarCardSync}
-        previstosVencidosCount={resumo?.avisosVencimento?.length ?? resumo?.previstosVencidos.length ?? 0}
+        previstosVencidosCount={totalAlertasTopo}
+        recolhida={sidebarRecolhida}
+        onAlternarRecolhida={alternarSidebarRecolhida}
       />
 
-      <main className="main-area">
+      <div className="stage-shell">
+        <header className="stage-topbar" aria-label="Barra superior de estilo e navegação">
+          <div className="stage-breadcrumb">
+            <span>DelogoFin</span>
+            <span>›</span>
+            <strong>{ROTULOS_PAGINA[pagina]}</strong>
+          </div>
+
+          <div className="stage-topbar-right">
+            <div
+              className="modelo-switcher"
+              data-ativo={modeloVisual}
+              role="group"
+              aria-label="Modelo visual da interface"
+            >
+              <span className="modelo-thumb" aria-hidden="true" />
+              <button
+                type="button"
+                className={`modelo-btn ${modeloVisual === 'embrix' ? 'ativo' : ''}`}
+                onClick={(ev) => mudarModeloVisual('embrix', ev)}
+                title="Ativar layout e paleta Embrix"
+              >
+                Embrix
+              </button>
+              <button
+                type="button"
+                className={`modelo-btn ${modeloVisual === 'fusao' ? 'ativo' : ''}`}
+                onClick={(ev) => mudarModeloVisual('fusao', ev)}
+                title="Ativar layout e paleta Fusão DelogoFin"
+              >
+                Fusão DelogoFin
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="topbar-circle-btn"
+              onClick={() => setPagina('inicio')}
+              title={
+                totalAlertasTopo > 0
+                  ? `${totalAlertasTopo} alerta(s) de vencimento`
+                  : 'Notificações em dia'
+              }
+              aria-label="Ir para notificações"
+            >
+              <IconBell size={15} />
+              {totalAlertasTopo > 0 && <span className="topbar-dot-alert" />}
+            </button>
+
+            <button
+              type="button"
+              className="topbar-circle-btn"
+              onClick={(ev) =>
+                mudarTema(temaEscuroAtivo ? 'claro' : 'escuro', ev)
+              }
+              title={temaEscuroAtivo ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+              aria-label="Alternar tema claro ou escuro"
+            >
+              {temaEscuroAtivo ? <IconSun size={15} /> : <IconMoon size={15} />}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-lime btn-sm"
+              onClick={() => setNovoLancamentoModo('despesa')}
+            >
+              <IconPlus size={14} /> Lançar
+            </button>
+          </div>
+        </header>
+
+        <main className="main-area" key={`${pagina}-${modeloVisual}`}>
         {!resumo ? (
           <div className="card">Carregando DelogoFin...</div>
         ) : (
@@ -349,6 +506,10 @@ export function App() {
                   void carregarTudo();
                 }}
                 onErro={(msg) => exibirToast(msg, 'erro')}
+                onTrocarCategoria={trocarCategoriaRapida}
+                onConfirmarLancamento={abrirConfirmarLancamento}
+                onEditarLancamento={setLancamentoEditando}
+                onExcluirLancamento={setLancamentoExcluindo}
               />
             )}
 
@@ -401,13 +562,16 @@ export function App() {
                 onErro={(msg) => exibirToast(msg, 'erro')}
                 onAbrirConflito={() => setMostrarConflito(true)}
                 onIrAtualizacoes={() => setPagina('atualizacoes')}
+                modeloVisual={modeloVisual}
+                onMudarModeloVisual={mudarModeloVisual}
               />
             )}
 
             {pagina === 'atualizacoes' && <AtualizacoesPage />}
           </>
         )}
-      </main>
+        </main>
+      </div>
 
       {novoLancamentoModo && resumo && (
         <ModalNovoLancamento

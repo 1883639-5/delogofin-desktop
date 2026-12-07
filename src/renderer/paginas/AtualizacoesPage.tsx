@@ -1,6 +1,6 @@
 import { IconCheck, IconHistory } from '@/renderer/componentes/Icones';
 
-export const VERSAO_ATUAL_SISTEMA = '1.3.0';
+export const VERSAO_ATUAL_SISTEMA = '1.4.0';
 
 interface ItemChangelog {
   tipo: 'recurso' | 'melhoria' | 'correcao';
@@ -18,9 +18,47 @@ interface VersaoChangelog {
 
 const HISTORICO_VERSOES: readonly VersaoChangelog[] = [
   {
-    versao: 'v1.3.0',
+    versao: 'v1.4.0',
     data: 'Dezembro 2026',
     atual: true,
+    resumo:
+      'Redesign completo estilo Code & Chill (modelos Embrix e Fusão DelogoFin), gráficos e saldos animados, correção de parceladas no Calendário e lista detalhada de lançamentos por categoria nas Estatísticas.',
+    itens: [
+      {
+        tipo: 'recurso',
+        titulo: 'Novo Design System com 2 Modelos Selecionáveis (Embrix & Fusão DelogoFin)',
+        detalhe:
+          'Moldura .stage arredondada, Topbar translúcida com seletor deslizante e transição circular expansiva entre o modelo Embrix (Carvão Studio + Laranja Vermilion) e o modelo Fusão DelogoFin (Esmeralda + Lima com vidro fosco).',
+      },
+      {
+        tipo: 'recurso',
+        titulo: 'Gráficos Animados, Contadores Count-Up, Anéis SVG e Menu Retrátil',
+        detalhe:
+          'Saldos e indicadores contam suavemente ao abrir a página, barras mensais crescem em cascata, curvas desenham o traço, metas exibem anéis circulares animados e a barra lateral recolhe para trilho de ícones.',
+      },
+      {
+        tipo: 'recurso',
+        titulo: 'Lista de Lançamentos ao Clicar na Categoria nas Estatísticas',
+        detalhe:
+          'Ao clicar em qualquer categoria (como Mercado, Alimentação ou Moradia) na Pizza, no seletor ou no ranking, o sistema exibe imediatamente abaixo a lista completa de lançamentos que compõem aquele valor, com ordenação por data ou valor e edição rápida.',
+      },
+      {
+        tipo: 'correcao',
+        titulo: 'Listagem Completa de Todas as Categorias Principais nas Estatísticas',
+        detalhe:
+          'Atualização do seletor "Todas as categorias principais" e da barra de comparação para incluir 100% das categorias principais (inclusive as sem subcategorias, como Mercado, e novas categorias criadas pelo usuário).',
+      },
+      {
+        tipo: 'correcao',
+        titulo: 'Compras Parceladas no Cartão Exibidas Apenas na Data da Compra no Calendário',
+        detalhe:
+          'Correção no Calendário Financeiro para registrar compras parceladas somente no dia em que a compra foi realizada, sem repetir as demais parcelas nos meses seguintes.',
+      },
+    ],
+  },
+  {
+    versao: 'v1.3.0',
+    data: 'Dezembro 2026',
     resumo:
       'Calendário financeiro espacial, Projeção de 6 meses gratuita, Meu Desempenho, Pizza interativa, Conta Carteira e confirmação inteligente de previstos.',
     itens: [

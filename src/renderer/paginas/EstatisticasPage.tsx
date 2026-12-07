@@ -3,6 +3,7 @@ import type {
   Categoria,
   EstatisticasPizzaResultado,
   FatiaPizzaCategoria,
+  LancamentoEnriquecido,
   RelatorioDesempenhoMes,
   ResumoInicio,
 } from '@/compartilhado/tipos';
@@ -21,7 +22,10 @@ import {
   IconTrash,
   IconeCategoria,
 } from '@/renderer/componentes/Icones';
+import { AnelProgressoSvg, MoedaAnimada } from '@/renderer/componentes/AnimacoesVisuais';
 import { SeletorMes } from '@/renderer/componentes/SeletorMes';
+import { ItemLancamento } from '@/renderer/componentes/ItemLancamento';
+import { OpcoesCategoriaSelect } from '@/renderer/componentes/OpcoesCategoriaSelect';
 
 interface EstatisticasPageProps {
   resumo: ResumoInicio;
@@ -30,6 +34,10 @@ interface EstatisticasPageProps {
   versaoRefresh: number;
   onAtualizado: (msg: string) => void;
   onErro: (msg: string) => void;
+  onTrocarCategoria?: (lancamentoId: string, categoriaId: string | null) => void;
+  onConfirmarLancamento?: (itemOuId: LancamentoEnriquecido | string) => void;
+  onEditarLancamento?: (item: LancamentoEnriquecido) => void;
+  onExcluirLancamento?: (item: LancamentoEnriquecido) => void;
 }
 
 const TIPOS_FILTRO: Array<{ id: TipoFiltroEstatistica; label: string }> = [
@@ -78,11 +86,17 @@ function criarArcoDonut(
 function GraficoPizzaInterativo({
   pizza,
   categoriaPaiId,
+  subcategoriaFiltroId,
+  nomeCategoriaSelecionada,
   onSelecionarPai,
+  onSelecionarSubcategoria,
 }: {
   pizza: EstatisticasPizzaResultado;
   categoriaPaiId: string | null;
+  subcategoriaFiltroId: string | null;
+  nomeCategoriaSelecionada: string | null;
   onSelecionarPai: (id: string | null) => void;
+  onSelecionarSubcategoria: (id: string | null) => void;
 }) {
   const [hoverId, setHoverId] = useState<string | null>(null);
 
@@ -90,12 +104,22 @@ function GraficoPizzaInterativo({
     ? pizza.fatiasRaiz.find((f) => f.id === categoriaPaiId) ?? null
     : null;
 
+  const temSubfatias = Boolean(
+    categoriaPaiId && pizza.subcategoriasPorPai[categoriaPaiId]?.length
+  );
+
   const fatiasExibidas: FatiaPizzaCategoria[] = useMemo(() => {
-    if (categoriaPaiId && pizza.subcategoriasPorPai[categoriaPaiId]?.length) {
-      return pizza.subcategoriasPorPai[categoriaPaiId];
+    if (categoriaPaiId) {
+      if (pizza.subcategoriasPorPai[categoriaPaiId]?.length) {
+        return pizza.subcategoriasPorPai[categoriaPaiId];
+      }
+      if (fatiaPai) {
+        return [{ ...fatiaPai, percentual: 100, temSubcategorias: false }];
+      }
+      return [];
     }
     return pizza.fatiasRaiz;
-  }, [pizza, categoriaPaiId]);
+  }, [pizza, categoriaPaiId, fatiaPai]);
 
   const totalExibido = useMemo(
     () => fatiasExibidas.reduce((acc, f) => acc + f.valor, 0),
@@ -119,9 +143,30 @@ function GraficoPizzaInterativo({
   if (fatiasExibidas.length === 0 || totalExibido <= 0) {
     return (
       <div className="empty-state" style={{ padding: 28 }}>
-        Nenhuma despesa registrada em {pizza.periodoLabel} para gerar o gráfico de pizza.
+        <div>
+          {categoriaPaiId
+            ? `Nenhuma despesa registrada em "${nomeCategoriaSelecionada ?? 'Categoria'}" em ${pizza.periodoLabel}.`
+            : `Nenhuma despesa registrada em ${pizza.periodoLabel} para gerar o gráfico de pizza.`}
+        </div>
+        {categoriaPaiId && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => onSelecionarPai(null)}
+          >
+            <IconChevronLeft size={14} /> Voltar para todas as categorias
+          </button>
+        )}
       </div>
     );
+  }
+
+  function clicarFatia(fatia: FatiaPizzaCategoria) {
+    if (!categoriaPaiId) {
+      onSelecionarPai(fatia.id);
+    } else if (temSubfatias) {
+      onSelecionarSubcategoria(subcategoriaFiltroId === fatia.id ? null : fatia.id);
+    }
   }
 
   return (
@@ -135,8 +180,15 @@ function GraficoPizzaInterativo({
     >
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
         <svg
+          key={`${pizza.periodo}-${categoriaPaiId ?? 'raiz'}`}
           viewBox="0 0 260 260"
-          style={{ width: '100%', maxWidth: 260, height: 260, overflow: 'visible' }}
+          style={{
+            width: '100%',
+            maxWidth: 260,
+            height: 260,
+            overflow: 'visible',
+            animation: 'modalPop 440ms var(--ease-out-expo)',
+          }}
           role="img"
           aria-label={`Gráfico em pizza de gastos — ${pizza.periodoLabel}`}
         >
@@ -145,41 +197,38 @@ function GraficoPizzaInterativo({
               d={criarArcoDonut(130, 130, 108, 62, 0, 359.99)}
               fill={segmentos[0].fatia.cor}
               style={{
-                cursor: segmentos[0].fatia.temSubcategorias ? 'pointer' : 'default',
+                cursor: !categoriaPaiId || temSubfatias ? 'pointer' : 'default',
               }}
               onMouseEnter={() => setHoverId(segmentos[0].fatia.id)}
               onMouseLeave={() => setHoverId(null)}
-              onClick={() => {
-                if (!categoriaPaiId && segmentos[0].fatia.temSubcategorias) {
-                  onSelecionarPai(segmentos[0].fatia.id);
-                }
-              }}
+              onClick={() => clicarFatia(segmentos[0].fatia)}
             />
           ) : (
-            segmentos.map(({ fatia, inicio, fim }) => {
-              const ativo = hoverId === fatia.id;
-              const clicavel = !categoriaPaiId && fatia.temSubcategorias;
+            segmentos.map(({ fatia, inicio, fim }, idxSeg) => {
+              const ativo = hoverId === fatia.id || subcategoriaFiltroId === fatia.id;
               return (
                 <path
                   key={fatia.id}
-                  d={criarArcoDonut(130, 130, ativo ? 113 : 108, 62, inicio, fim)}
+                  d={criarArcoDonut(130, 130, ativo ? 114 : 108, 62, inicio, fim)}
                   fill={fatia.cor}
-                  stroke="var(--surface)"
+                  stroke="var(--surface-solid)"
                   strokeWidth={2}
                   style={{
-                    cursor: clicavel ? 'pointer' : 'default',
-                    transition: 'd 0.15s ease, opacity 0.15s ease',
-                    opacity: hoverId && !ativo ? 0.78 : 1,
+                    cursor: 'pointer',
+                    transition: 'd 0.18s ease, opacity 0.18s ease',
+                    opacity:
+                      (hoverId && hoverId !== fatia.id) ||
+                      (subcategoriaFiltroId && subcategoriaFiltroId !== fatia.id)
+                        ? 0.65
+                        : 1,
+                    animation: `fadeIn 360ms var(--ease-out-expo) ${idxSeg * 40}ms both`,
                   }}
                   onMouseEnter={() => setHoverId(fatia.id)}
                   onMouseLeave={() => setHoverId(null)}
-                  onClick={() => {
-                    if (clicavel) onSelecionarPai(fatia.id);
-                  }}
+                  onClick={() => clicarFatia(fatia)}
                 >
                   <title>
-                    {fatia.nome}: {formatarMoeda(fatia.valor)} ({fatia.percentual}%)
-                    {clicavel ? ' — Clique para ver subcategorias' : ''}
+                    {fatia.nome}: {formatarMoeda(fatia.valor)} ({fatia.percentual}%) — Clique para ver os lançamentos
                   </title>
                 </path>
               );
@@ -196,8 +245,8 @@ function GraficoPizzaInterativo({
           >
             {fatiaEmDestaque
               ? fatiaEmDestaque.nome.slice(0, 18)
-              : fatiaPai
-                ? fatiaPai.nome.slice(0, 18)
+              : nomeCategoriaSelecionada
+                ? nomeCategoriaSelecionada.slice(0, 18)
                 : 'Total despesas'}
           </text>
           <text
@@ -236,20 +285,23 @@ function GraficoPizzaInterativo({
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
         {fatiasExibidas.map((f) => {
-          const clicavel = !categoriaPaiId && f.temSubcategorias;
+          const selecionadaSub = subcategoriaFiltroId === f.id;
+          const interativo = !categoriaPaiId || temSubfatias;
           return (
             <div
               key={f.id}
               className="conta-item"
               style={{
                 padding: '9px 12px',
-                cursor: clicavel ? 'pointer' : 'default',
-                borderColor: hoverId === f.id ? f.cor : undefined,
+                cursor: interativo ? 'pointer' : 'default',
+                borderColor:
+                  selecionadaSub || hoverId === f.id ? f.cor : undefined,
+                borderWidth: selecionadaSub ? 2 : 1,
               }}
               onMouseEnter={() => setHoverId(f.id)}
               onMouseLeave={() => setHoverId(null)}
               onClick={() => {
-                if (clicavel) onSelecionarPai(f.id);
+                if (interativo) clicarFatia(f);
               }}
             >
               <div
@@ -262,9 +314,14 @@ function GraficoPizzaInterativo({
                 <div className="lanc-desc-linha">
                   <span className="conta-nome">{f.nome}</span>
                   <span className="tag">{f.percentual}%</span>
-                  {clicavel && (
+                  {!categoriaPaiId && (
                     <span className="tag ajustavel" style={{ fontSize: 10.5 }}>
-                      Ver subcategorias ›
+                      {f.temSubcategorias ? 'Subcategorias & itens ›' : 'Ver lançamentos ›'}
+                    </span>
+                  )}
+                  {categoriaPaiId && temSubfatias && (
+                    <span className={`tag ${selecionadaSub ? 'essencial' : ''}`} style={{ fontSize: 10.5 }}>
+                      {selecionadaSub ? 'Filtrando lista ✓' : 'Filtrar lista'}
                     </span>
                   )}
                 </div>
@@ -285,6 +342,10 @@ export function EstatisticasPage({
   versaoRefresh,
   onAtualizado,
   onErro,
+  onTrocarCategoria,
+  onConfirmarLancamento,
+  onEditarLancamento,
+  onExcluirLancamento,
 }: EstatisticasPageProps) {
   const [aba, setAba] = useState<'visao_geral' | 'desempenho'>('visao_geral');
   const [modoPeriodo, setModoPeriodo] = useState<'mes' | 'ano'>('mes');
@@ -296,7 +357,10 @@ export function EstatisticasPage({
 
   const [dados, setDados] = useState<ResultadoEstatisticasAnuais | null>(null);
   const [pizza, setPizza] = useState<EstatisticasPizzaResultado | null>(null);
+  const [todosLancamentos, setTodosLancamentos] = useState<LancamentoEnriquecido[]>([]);
   const [categoriaPaiPizza, setCategoriaPaiPizza] = useState<string | null>(null);
+  const [subcategoriaFiltroId, setSubcategoriaFiltroId] = useState<string | null>(null);
+  const [ordemItensCategoria, setOrdemItensCategoria] = useState<'data' | 'valor'>('data');
   const [limites, setLimites] = useState<LimiteCategoriaStatus[]>([]);
   const [mesHover, setMesHover] = useState<number | null>(null);
 
@@ -318,13 +382,27 @@ export function EstatisticasPage({
     [categorias]
   );
 
+  // Todas as categorias principais (raiz) de despesa — incluindo novas categorias criadas pelo usuário!
+  const categoriasRaizDespesa = useMemo(
+    () =>
+      categorias
+        .filter((c) => c.tipo === 'despesa' && !c.parentId)
+        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' })),
+    [categorias]
+  );
+
+  const catsMap = useMemo(
+    () => new Map(categorias.map((c) => [c.id, c])),
+    [categorias]
+  );
+
   const periodoPizza = modoPeriodo === 'mes' ? mesFiltro : String(ano);
   const anoEfetivo =
     modoPeriodo === 'mes' ? Number.parseInt(mesFiltro.slice(0, 4), 10) : ano;
 
   const carregar = useCallback(async () => {
     try {
-      const [est, lim, piz, desMes, histDes] = await Promise.all([
+      const [est, lim, piz, desMes, histDes, lancsTodos] = await Promise.all([
         api.obterEstatisticasAnuais({
           ano: anoEfetivo,
           origem,
@@ -335,12 +413,14 @@ export function EstatisticasPage({
         api.obterPizzaCategorias({ periodo: periodoPizza, origem }),
         api.obterDesempenhoMensal(mesFiltro),
         api.obterHistoricoDesempenho(anoEfetivo),
+        api.listarTodosLancamentosCalendario(),
       ]);
       setDados(est);
       setLimites(lim);
       setPizza(piz);
       setDesempenhoMes(desMes);
       setHistoricoDesempenho(histDes);
+      setTodosLancamentos(lancsTodos);
     } catch (err) {
       onErro(err instanceof Error ? err.message : 'Erro ao carregar estatísticas.');
     }
@@ -350,15 +430,82 @@ export function EstatisticasPage({
     void carregar();
   }, [carregar, versaoRefresh]);
 
-  useEffect(() => {
-    if (
-      categoriaPaiPizza &&
-      pizza &&
-      !pizza.subcategoriasPorPai[categoriaPaiPizza]?.length
-    ) {
-      setCategoriaPaiPizza(null);
-    }
-  }, [pizza, categoriaPaiPizza]);
+  function selecionarCategoriaPizza(novoPaiId: string | null) {
+    setCategoriaPaiPizza(novoPaiId);
+    setSubcategoriaFiltroId(null);
+  }
+
+  const nomeCategoriaSelecionada = useMemo(() => {
+    if (!categoriaPaiPizza) return null;
+    if (categoriaPaiPizza === 'sem-categoria') return 'Sem categoria';
+    return catsMap.get(categoriaPaiPizza)?.nome ?? null;
+  }, [categoriaPaiPizza, catsMap]);
+
+  // Lista detalhada de lançamentos da categoria / subcategoria selecionada no período e origem atuais
+  const lancamentosCategoriaSelecionada = useMemo(() => {
+    if (!categoriaPaiPizza) return [];
+    const ehMes = modoPeriodo === 'mes';
+
+    const filtrados = todosLancamentos.filter((l) => {
+      if (l.tipo !== 'despesa' && l.tipo !== 'estorno') return false;
+
+      if (ehMes) {
+        if (l.mesAtribuido !== mesFiltro) return false;
+      } else if (!l.mesAtribuido.startsWith(`${anoEfetivo}-`)) {
+        return false;
+      }
+
+      if (origem.startsWith('conta:')) {
+        const cid = origem.slice('conta:'.length);
+        if (l.contaId !== cid) return false;
+      } else if (origem.startsWith('cartao:')) {
+        const ccid = origem.slice('cartao:'.length);
+        if (l.cartaoId !== ccid) return false;
+      }
+
+      if (categoriaPaiPizza === 'sem-categoria') {
+        return !l.categoriaId || !catsMap.has(l.categoriaId);
+      }
+
+      if (subcategoriaFiltroId) {
+        if (subcategoriaFiltroId.endsWith(':direto')) {
+          return l.categoriaId === categoriaPaiPizza;
+        }
+        return l.categoriaId === subcategoriaFiltroId;
+      }
+
+      if (!l.categoriaId) return false;
+      if (l.categoriaId === categoriaPaiPizza) return true;
+      const catLanc = catsMap.get(l.categoriaId);
+      return catLanc?.parentId === categoriaPaiPizza;
+    });
+
+    return filtrados.sort((a, b) => {
+      if (ordemItensCategoria === 'valor') {
+        return b.valor - a.valor;
+      }
+      return b.data.localeCompare(a.data);
+    });
+  }, [
+    categoriaPaiPizza,
+    subcategoriaFiltroId,
+    todosLancamentos,
+    modoPeriodo,
+    mesFiltro,
+    anoEfetivo,
+    origem,
+    catsMap,
+    ordemItensCategoria,
+  ]);
+
+  const totalLiquidoItensSelecionados = useMemo(
+    () =>
+      lancamentosCategoriaSelecionada.reduce(
+        (acc, l) => acc + (l.tipo === 'estorno' ? -l.valor : l.valor),
+        0
+      ),
+    [lancamentosCategoriaSelecionada]
+  );
 
   function toggleCategoriaComparada(id: string) {
     setCategoriasIds((prev) => {
@@ -554,11 +701,24 @@ export function EstatisticasPage({
             </div>
 
             <div>
-              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>
-                Comparar até 3 categorias na evolução anual ({categoriasIds.length}/3 selecionadas):
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
+                  Comparar até 3 categorias na evolução anual ({categoriasIds.length}/3 selecionadas):
+                </div>
+                <select
+                  className="select-inline"
+                  aria-label="Adicionar subcategoria para comparar"
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) toggleCategoriaComparada(e.target.value);
+                  }}
+                >
+                  <option value="">+ Comparar subcategoria específica...</option>
+                  <OpcoesCategoriaSelect categorias={categoriasDespesa} />
+                </select>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {categoriasDespesa.slice(0, 14).map((c) => {
+                {categoriasRaizDespesa.map((c) => {
                   const ativo = categoriasIds.includes(c.id);
                   return (
                     <button
@@ -572,6 +732,23 @@ export function EstatisticasPage({
                     </button>
                   );
                 })}
+                {categoriasIds
+                  .filter((id) => !categoriasRaizDespesa.some((r) => r.id === id))
+                  .map((subId) => {
+                    const sub = catsMap.get(subId);
+                    if (!sub) return null;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        className="pill ativo"
+                        style={{ padding: '4px 10px', fontSize: 12 }}
+                        onClick={() => toggleCategoriaComparada(sub.id)}
+                      >
+                        {sub.nome} ×
+                      </button>
+                    );
+                  })}
                 {categoriasIds.length > 0 && (
                   <button
                     type="button"
@@ -594,7 +771,7 @@ export function EstatisticasPage({
                       Receitas em {formatarMesCurtoBR(mesFiltro)}
                     </div>
                     <div className="metrica-valor" style={{ color: 'var(--pine)' }}>
-                      {formatarMoeda(pontoMesSelecionado.receitas)}
+                      <MoedaAnimada centavos={pontoMesSelecionado.receitas} />
                     </div>
                     <div className="metrica-pct">Mês filtrado</div>
                   </div>
@@ -603,7 +780,7 @@ export function EstatisticasPage({
                       Despesas em {formatarMesCurtoBR(mesFiltro)}
                     </div>
                     <div className="metrica-valor" style={{ color: 'var(--coral)' }}>
-                      {formatarMoeda(pontoMesSelecionado.despesas)}
+                      <MoedaAnimada centavos={pontoMesSelecionado.despesas} />
                     </div>
                     <div className="metrica-pct">Contas + faturas do mês</div>
                   </div>
@@ -618,7 +795,7 @@ export function EstatisticasPage({
                           pontoMesSelecionado.saldo < 0 ? 'var(--coral)' : 'var(--pine)',
                       }}
                     >
-                      {formatarMoeda(pontoMesSelecionado.saldo)}
+                      <MoedaAnimada centavos={pontoMesSelecionado.saldo} />
                     </div>
                     <div className="metrica-pct">Receitas menos despesas</div>
                   </div>
@@ -645,7 +822,7 @@ export function EstatisticasPage({
                   <div className="metrica-box">
                     <div className="metrica-rotulo">Receitas em {anoEfetivo}</div>
                     <div className="metrica-valor" style={{ color: 'var(--pine)' }}>
-                      {formatarMoeda(dados.totaisAno.receitas)}
+                      <MoedaAnimada centavos={dados.totaisAno.receitas} />
                     </div>
                     <div className="metrica-pct">
                       Média {formatarMoeda(dados.totaisAno.mediaMensalReceitas)}/mês
@@ -654,7 +831,7 @@ export function EstatisticasPage({
                   <div className="metrica-box">
                     <div className="metrica-rotulo">Despesas em {anoEfetivo}</div>
                     <div className="metrica-valor" style={{ color: 'var(--coral)' }}>
-                      {formatarMoeda(dados.totaisAno.despesas)}
+                      <MoedaAnimada centavos={dados.totaisAno.despesas} />
                     </div>
                     <div className="metrica-pct">
                       Média {formatarMoeda(dados.totaisAno.mediaMensalDespesas)}/mês
@@ -668,7 +845,7 @@ export function EstatisticasPage({
                         color: dados.totaisAno.saldo < 0 ? 'var(--coral)' : 'var(--pine)',
                       }}
                     >
-                      {formatarMoeda(dados.totaisAno.saldo)}
+                      <MoedaAnimada centavos={dados.totaisAno.saldo} />
                     </div>
                     <div className="metrica-pct">Receitas menos despesas</div>
                   </div>
@@ -691,47 +868,169 @@ export function EstatisticasPage({
               )}
 
               {pizza && (
-                <section className="card">
-                  <div className="card-header">
+                <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                  <div className="card-header" style={{ marginBottom: 0 }}>
                     <div>
                       <h2 className="card-title">
                         Distribuição em Pizza — {pizza.periodoLabel}
-                        {categoriaPaiPizza
-                          ? ` › ${pizza.fatiasRaiz.find((f) => f.id === categoriaPaiPizza)?.nome ?? ''}`
-                          : ''}
+                        {nomeCategoriaSelecionada ? ` › ${nomeCategoriaSelecionada}` : ''}
                       </h2>
                       <div className="card-subtitle">
                         {categoriaPaiPizza
-                          ? 'Exibindo subcategorias desta categoria · Clique em Voltar para ver o geral'
-                          : 'Clique em uma categoria principal com subcategorias para abrir a pizza interna dela'}
+                          ? 'Exibindo detalhes e todos os lançamentos desta categoria logo abaixo'
+                          : 'Clique em qualquer categoria (ex.: Mercado, Alimentação, Moradia) para ver seus lançamentos detalhados'}
                       </div>
                     </div>
 
-                    {pizza.fatiasRaiz.some((f) => f.temSubcategorias) && (
-                      <select
-                        className="select"
-                        style={{ width: 230 }}
-                        aria-label="Selecionar categoria específica na pizza"
-                        value={categoriaPaiPizza ?? ''}
-                        onChange={(e) => setCategoriaPaiPizza(e.target.value || null)}
-                      >
-                        <option value="">Todas as categorias principais</option>
-                        {pizza.fatiasRaiz
-                          .filter((f) => f.temSubcategorias)
-                          .map((f) => (
-                            <option key={f.id} value={f.id}>
-                              Detalhar: {f.nome}
-                            </option>
-                          ))}
-                      </select>
-                    )}
+                    <select
+                      className="select"
+                      style={{ width: 265 }}
+                      aria-label="Selecionar categoria específica na pizza"
+                      value={categoriaPaiPizza ?? ''}
+                      onChange={(e) => selecionarCategoriaPizza(e.target.value || null)}
+                    >
+                      <option value="">Todas as categorias principais</option>
+                      {categoriasRaizDespesa.map((cat) => {
+                        const fatia = pizza.fatiasRaiz.find((f) => f.id === cat.id);
+                        return (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.nome}
+                            {fatia && fatia.valor > 0 ? ` — ${formatarMoeda(fatia.valor)}` : ''}
+                          </option>
+                        );
+                      })}
+                      {pizza.fatiasRaiz.some((f) => f.id === 'sem-categoria') && (
+                        <option value="sem-categoria">
+                          Sem categoria —{' '}
+                          {formatarMoeda(
+                            pizza.fatiasRaiz.find((f) => f.id === 'sem-categoria')?.valor ?? 0
+                          )}
+                        </option>
+                      )}
+                    </select>
                   </div>
 
                   <GraficoPizzaInterativo
                     pizza={pizza}
                     categoriaPaiId={categoriaPaiPizza}
-                    onSelecionarPai={setCategoriaPaiPizza}
+                    subcategoriaFiltroId={subcategoriaFiltroId}
+                    nomeCategoriaSelecionada={nomeCategoriaSelecionada}
+                    onSelecionarPai={selecionarCategoriaPizza}
+                    onSelecionarSubcategoria={setSubcategoriaFiltroId}
                   />
+
+                  {categoriaPaiPizza && (
+                    <div
+                      style={{
+                        borderTop: '1px solid var(--line)',
+                        paddingTop: 16,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 12,
+                        animation: 'riseIn 320ms var(--ease-out-expo)',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div>
+                          <h3 className="card-title" style={{ fontSize: 15.5 }}>
+                            Lançamentos de {nomeCategoriaSelecionada ?? 'Categoria'} ({pizza.periodoLabel})
+                          </h3>
+                          <div className="card-subtitle">
+                            {lancamentosCategoriaSelecionada.length}{' '}
+                            {lancamentosCategoriaSelecionada.length === 1
+                              ? 'lançamento encontrado'
+                              : 'lançamentos encontrados'}{' '}
+                            · Total líquido:{' '}
+                            <strong className="num">
+                              {formatarMoeda(Math.max(0, totalLiquidoItensSelecionados))}
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <div className="pills">
+                            <button
+                              type="button"
+                              className={`pill ${ordemItensCategoria === 'data' ? 'ativo' : ''}`}
+                              onClick={() => setOrdemItensCategoria('data')}
+                            >
+                              Mais recentes
+                            </button>
+                            <button
+                              type="button"
+                              className={`pill ${ordemItensCategoria === 'valor' ? 'ativo' : ''}`}
+                              onClick={() => setOrdemItensCategoria('valor')}
+                            >
+                              Maiores valores
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => selecionarCategoriaPizza(null)}
+                          >
+                            Fechar lista
+                          </button>
+                        </div>
+                      </div>
+
+                      {pizza.subcategoriasPorPai[categoriaPaiPizza]?.length ? (
+                        <div className="pills">
+                          <button
+                            type="button"
+                            className={`pill ${subcategoriaFiltroId === null ? 'ativo' : ''}`}
+                            onClick={() => setSubcategoriaFiltroId(null)}
+                          >
+                            Todas de {nomeCategoriaSelecionada}
+                          </button>
+                          {pizza.subcategoriasPorPai[categoriaPaiPizza].map((sub) => (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              className={`pill ${subcategoriaFiltroId === sub.id ? 'ativo' : ''}`}
+                              onClick={() =>
+                                setSubcategoriaFiltroId(
+                                  subcategoriaFiltroId === sub.id ? null : sub.id
+                                )
+                              }
+                            >
+                              {sub.nome} ({formatarMoeda(sub.valor)})
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      {lancamentosCategoriaSelecionada.length === 0 ? (
+                        <div className="empty-state" style={{ padding: 22 }}>
+                          Nenhum lançamento encontrado nesta categoria para o período e filtro selecionados.
+                        </div>
+                      ) : (
+                        <div className="lanc-lista">
+                          {lancamentosCategoriaSelecionada.map((item) => (
+                            <ItemLancamento
+                              key={item.id}
+                              item={item}
+                              categorias={categorias}
+                              permitirTrocaCategoria={Boolean(onTrocarCategoria)}
+                              onTrocarCategoria={onTrocarCategoria}
+                              onConfirmar={onConfirmarLancamento}
+                              onEditar={onEditarLancamento}
+                              onExcluir={onExcluirLancamento}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </section>
               )}
 
@@ -766,6 +1065,7 @@ export function EstatisticasPage({
                 </div>
 
                 <svg
+                  key={`evo-${anoEfetivo}-${origem}-${tipo}`}
                   viewBox="0 0 840 240"
                   style={{ width: '100%', height: 240, display: 'block' }}
                   role="img"
@@ -811,24 +1111,28 @@ export function EstatisticasPage({
                           y={16}
                           width={56}
                           height={208}
-                          rx={8}
+                          rx={10}
                           fill={destacado ? 'var(--surface-2)' : 'transparent'}
                         />
                         <rect
+                          className="anim-bar-v"
+                          style={{ animationDelay: `${i * 42}ms` }}
                           x={xBase}
                           y={200 - hRec}
                           width={20}
-                          height={Math.max(hRec, m.receitas > 0 ? 3 : 0)}
-                          rx={4}
+                          height={Math.max(hRec, m.receitas > 0 ? 4 : 0)}
+                          rx={6}
                           fill="var(--pine)"
                         />
                         <rect
+                          className="anim-bar-v"
+                          style={{ animationDelay: `${i * 42 + 25}ms` }}
                           x={xBase + 23}
                           y={200 - hDesp}
                           width={20}
-                          height={Math.max(hDesp, m.despesas > 0 ? 3 : 0)}
-                          rx={4}
-                          fill="var(--coral)"
+                          height={Math.max(hDesp, m.despesas > 0 ? 4 : 0)}
+                          rx={6}
+                          fill={destacado ? 'var(--accent)' : 'var(--coral)'}
                         />
                         <text
                           x={xBase + 21}
@@ -843,6 +1147,23 @@ export function EstatisticasPage({
                       </g>
                     );
                   })}
+
+                  <polyline
+                    className="anim-line-draw"
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.72"
+                    points={dados.meses
+                      .map((m, i) => {
+                        const x = 45 + i * 67;
+                        const yRec = 200 - Math.round((m.receitas / maxValorGrafico) * 175);
+                        return `${x},${Math.min(198, Math.max(22, yRec))}`;
+                      })
+                      .join(' ')}
+                  />
                 </svg>
               </section>
 
@@ -883,11 +1204,13 @@ export function EstatisticasPage({
                             return (
                               <rect
                                 key={c.id}
+                                className="anim-bar-v"
+                                style={{ animationDelay: `${i * 36 + idx * 20}ms` }}
                                 x={xBase + idx * (largura + 2)}
                                 y={175 - h}
                                 width={largura}
-                                height={Math.max(h, val > 0 ? 3 : 0)}
-                                rx={3}
+                                height={Math.max(h, val > 0 ? 4 : 0)}
+                                rx={5}
                                 fill={c.cor}
                               >
                                 <title>
@@ -939,11 +1262,7 @@ export function EstatisticasPage({
                         );
                       }}
                     >
-                      {categoriasDespesa.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.nome}
-                        </option>
-                      ))}
+                      <OpcoesCategoriaSelect categorias={categoriasDespesa} />
                     </select>
                     <input
                       className="input"
@@ -1033,25 +1352,28 @@ export function EstatisticasPage({
                     </div>
                   ) : (
                     <div className="lanc-lista">
-                      {dados.rankingCategorias.slice(0, 10).map((r) => {
+                      {dados.rankingCategorias.slice(0, 12).map((r) => {
                         const selecionada = categoriasIds.includes(r.categoriaId);
                         return (
-                          <button
+                          <div
                             key={r.categoriaId}
-                            type="button"
                             className="conta-item"
                             style={{
                               width: '100%',
                               textAlign: 'left',
-                              borderColor: selecionada ? 'var(--pine)' : undefined,
+                              borderColor: selecionada ? 'var(--accent)' : undefined,
                             }}
-                            onClick={() => toggleCategoriaComparada(r.categoriaId)}
                           >
                             <span
                               className="dot-legenda"
                               style={{ background: r.cor, width: 11, height: 11 }}
                             />
-                            <div className="conta-info">
+                            <div
+                              className="conta-info"
+                              style={{ cursor: 'pointer' }}
+                              onClick={() => toggleCategoriaComparada(r.categoriaId)}
+                              title="Clique para comparar no gráfico anual"
+                            >
                               <div className="lanc-desc-linha">
                                 <span className="conta-nome">{r.nome}</span>
                                 {r.classificacao && (
@@ -1069,8 +1391,26 @@ export function EstatisticasPage({
                                 {formatarMoeda(r.mediaMensal)}/mês
                               </div>
                             </div>
-                            <div className="conta-saldo">{formatarMoeda(r.totalAno)}</div>
-                          </button>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => {
+                                  const catObj = catsMap.get(r.categoriaId);
+                                  if (catObj?.parentId) {
+                                    setCategoriaPaiPizza(catObj.parentId);
+                                    setSubcategoriaFiltroId(catObj.id);
+                                  } else {
+                                    setCategoriaPaiPizza(r.categoriaId);
+                                    setSubcategoriaFiltroId(null);
+                                  }
+                                }}
+                              >
+                                Ver itens
+                              </button>
+                              <div className="conta-saldo">{formatarMoeda(r.totalAno)}</div>
+                            </div>
+                          </div>
                         );
                       })}
                     </div>
@@ -1085,25 +1425,29 @@ export function EstatisticasPage({
       {aba === 'desempenho' && desempenhoMes && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="termometro-metricas">
-            <div className="metrica-box">
-              <div className="metrica-rotulo">Score de Saúde Financeira</div>
-              <div
-                className="metrica-valor"
-                style={{
-                  color:
-                    desempenhoMes.scoreSaudeFinanceira >= 70
-                      ? 'var(--pine)'
-                      : desempenhoMes.scoreSaudeFinanceira >= 45
-                        ? 'var(--amber)'
-                        : 'var(--coral)',
-                }}
-              >
-                {desempenhoMes.scoreSaudeFinanceira}/100
-              </div>
-              <div className="metrica-pct">
-                {desempenhoMes.mesesSeguidosNoAzul > 0
-                  ? `${desempenhoMes.mesesSeguidosNoAzul} mês(es) seguido(s) no azul`
-                  : 'Meta: fechar o mês no azul'}
+            <div className="metrica-box" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <AnelProgressoSvg
+                percentual={desempenhoMes.scoreSaudeFinanceira}
+                tamanho={58}
+                espessura={5.5}
+                cor={
+                  desempenhoMes.scoreSaudeFinanceira >= 70
+                    ? 'var(--pine)'
+                    : desempenhoMes.scoreSaudeFinanceira >= 45
+                      ? 'var(--amber)'
+                      : 'var(--coral)'
+                }
+              />
+              <div>
+                <div className="metrica-rotulo">Score de Saúde</div>
+                <div className="metrica-valor" style={{ fontSize: 18 }}>
+                  {desempenhoMes.scoreSaudeFinanceira}/100
+                </div>
+                <div className="metrica-pct">
+                  {desempenhoMes.mesesSeguidosNoAzul > 0
+                    ? `${desempenhoMes.mesesSeguidosNoAzul} mês(es) no azul`
+                    : 'Foco em fechar no azul'}
+                </div>
               </div>
             </div>
 

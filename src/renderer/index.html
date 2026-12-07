@@ -20,8 +20,12 @@
               window.matchMedia &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.tema = escuro ? 'escuro' : 'claro';
+          var modelo = localStorage.getItem('delogofin:modelo');
+          document.documentElement.dataset.modelo =
+            modelo === 'embrix' || modelo === 'fusao' ? modelo : 'fusao';
         } catch (e) {
-          document.documentElement.dataset.tema = 'claro';
+          document.documentElement.dataset.tema = 'escuro';
+          document.documentElement.dataset.modelo = 'fusao';
         }
       })();
     </script>

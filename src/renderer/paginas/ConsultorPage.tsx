@@ -10,6 +10,7 @@ import { formatarDataBR, formatarMesAnoBR, formatarMesCurtoBR } from '@/dominio/
 import { formatarMoeda, formatarMoedaSemSimbolo, parsearCentavos } from '@/dominio/dinheiro';
 import { api } from '@/renderer/api';
 import { IconCheck, IconSparkles } from '@/renderer/componentes/Icones';
+import { MoedaAnimada } from '@/renderer/componentes/AnimacoesVisuais';
 import { SeletorMes } from '@/renderer/componentes/SeletorMes';
 
 interface ConsultorPageProps {
@@ -292,6 +293,85 @@ export function ConsultorPage({
               <span className="tag essencial">US$ 0,00 · Sem gastar tokens</span>
             </div>
 
+            {projecoes.length > 0 && (() => {
+              const maxBar = Math.max(
+                100,
+                ...projecoes.map((p) => Math.max(p.entradasPrevistas, p.saidasTotais))
+              );
+              return (
+                <svg
+                  key={`proj-bars-${mesReferencia}`}
+                  viewBox="0 0 720 150"
+                  style={{ width: '100%', height: 150, display: 'block' }}
+                  role="img"
+                  aria-label="Gráfico animado de barras dos próximos 6 meses"
+                >
+                  {projecoes.map((p, idx) => {
+                    const xBase = 28 + idx * 114;
+                    const hEnt = Math.max(6, Math.round((p.entradasPrevistas / maxBar) * 108));
+                    const hSai = Math.max(6, Math.round((p.saidasTotais / maxBar) * 108));
+                    const sel = p.mesReferencia === mesProjecaoSelecionado;
+                    return (
+                      <g
+                        key={p.mesReferencia}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setMesProjecaoSelecionado(p.mesReferencia)}
+                      >
+                        <rect
+                          x={xBase - 8}
+                          y={8}
+                          width={84}
+                          height={134}
+                          rx={12}
+                          fill={sel ? 'var(--surface-2)' : 'transparent'}
+                        />
+                        <rect
+                          className="anim-bar-v"
+                          style={{ animationDelay: `${idx * 55}ms` }}
+                          x={xBase + 6}
+                          y={120 - hEnt}
+                          width={24}
+                          height={hEnt}
+                          rx={7}
+                          fill={sel ? 'var(--accent)' : 'var(--pine)'}
+                          opacity={sel ? 1 : 0.72}
+                        />
+                        <rect
+                          className="anim-bar-v"
+                          style={{ animationDelay: `${idx * 55 + 30}ms` }}
+                          x={xBase + 36}
+                          y={120 - hSai}
+                          width={24}
+                          height={hSai}
+                          rx={7}
+                          fill="var(--coral)"
+                          opacity={sel ? 0.95 : 0.68}
+                        />
+                        {sel && (
+                          <circle
+                            cx={xBase + 18}
+                            cy={Math.max(18, 120 - hEnt + 10)}
+                            r={4}
+                            fill="#ffffff"
+                          />
+                        )}
+                        <text
+                          x={xBase + 33}
+                          y={138}
+                          textAnchor="middle"
+                          fill={sel ? 'var(--ink)' : 'var(--muted)'}
+                          fontSize="12"
+                          fontWeight={sel ? 800 : 500}
+                        >
+                          {formatarMesCurtoBR(p.mesReferencia)}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              );
+            })()}
+
             <div
               style={{
                 display: 'grid',
@@ -390,7 +470,7 @@ export function ConsultorPage({
                   <div className="metrica-box">
                     <div className="metrica-rotulo">Entradas Esperadas</div>
                     <div className="metrica-valor" style={{ color: 'var(--pine)' }}>
-                      {formatarMoeda(proj.entradasPrevistas)}
+                      <MoedaAnimada centavos={proj.entradasPrevistas} />
                     </div>
                     <div className="metrica-pct">
                       {proj.detalheEntradas.length} fonte(s) mapeada(s)
@@ -399,7 +479,7 @@ export function ConsultorPage({
                   <div className="metrica-box">
                     <div className="metrica-rotulo">Saídas &amp; Compromissos</div>
                     <div className="metrica-valor" style={{ color: 'var(--coral)' }}>
-                      {formatarMoeda(proj.saidasTotais)}
+                      <MoedaAnimada centavos={proj.saidasTotais} />
                     </div>
                     <div className="metrica-pct">Fixas + faturas + dívidas</div>
                   </div>
@@ -411,8 +491,10 @@ export function ConsultorPage({
                         color: proj.saldoProjetadoMes < 0 ? 'var(--coral)' : 'var(--pine)',
                       }}
                     >
-                      {proj.saldoProjetadoMes >= 0 ? '+' : ''}
-                      {formatarMoeda(proj.saldoProjetadoMes)}
+                      <MoedaAnimada
+                        centavos={proj.saldoProjetadoMes}
+                        prefixo={proj.saldoProjetadoMes > 0 ? '+' : ''}
+                      />
                     </div>
                     <div className="metrica-pct">
                       {proj.saldoProjetadoMes >= 0 ? 'Vai sobrar no mês' : 'Déficit previsto no mês'}
@@ -426,7 +508,7 @@ export function ConsultorPage({
                         color: proj.saldoAcumuladoCaixa < 0 ? 'var(--coral)' : 'var(--pine)',
                       }}
                     >
-                      {formatarMoeda(proj.saldoAcumuladoCaixa)}
+                      <MoedaAnimada centavos={proj.saldoAcumuladoCaixa} />
                     </div>
                     <div className="metrica-pct">Somando saldo atual + fluxo</div>
                   </div>

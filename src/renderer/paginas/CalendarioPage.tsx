@@ -6,7 +6,6 @@ import {
   formatarDataBR,
   formatarMesAnoBR,
   formatarMesCurtoBR,
-  montarDataComDiaAjustado,
   obterUltimoDiaMes,
   pad2,
   somarMeses,
@@ -56,26 +55,6 @@ function somarDiasIso(iso: string, deltaDias: number): string {
 function diaSemanaUtc(iso: string): number {
   const { ano, mes, dia } = extrairPartesData(iso);
   return new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay();
-}
-
-/**
- * Para compras parceladas no cartão (parcela > 1), posiciona cada parcela futura
- * no mês de sua própria fatura mantendo o dia da compra ajustado, evitando empilhar
- * 12 parcelas idênticas todas no mesmo dia da 1ª compra.
- */
-function dataExibicaoCalendario(item: LancamentoEnriquecido): string {
-  if (
-    item.cartaoId &&
-    item.grupoParcelasId &&
-    item.parcelaNumero &&
-    item.parcelaNumero > 1 &&
-    item.faturaMesReferencia
-  ) {
-    const { dia } = extrairPartesData(item.data);
-    const { ano, mes } = extrairPartesMes(item.faturaMesReferencia);
-    return montarDataComDiaAjustado(ano, mes, dia);
-  }
-  return item.data;
 }
 
 function classificarVisualCalendario(item: LancamentoEnriquecido): {
@@ -179,8 +158,33 @@ export function CalendarioPage({
     void carregar();
   }, [carregar, versaoRefresh]);
 
+  // Identifica apenas o registro de criação de cada compra parcelada (menor parcelaNumero do grupo)
+  // para exibir a compra somente no dia em que foi feita, sem repetir parcelas nos meses seguintes.
+  const idRepresentantePorGrupo = useMemo(() => {
+    const menorPorGrupo = new Map<string, { id: string; parcela: number }>();
+    for (const item of todosItens) {
+      if (!item.cartaoId || !item.grupoParcelasId) continue;
+      const num = item.parcelaNumero ?? 1;
+      const atual = menorPorGrupo.get(item.grupoParcelasId);
+      if (!atual || num < atual.parcela) {
+        menorPorGrupo.set(item.grupoParcelasId, { id: item.id, parcela: num });
+      }
+    }
+    return new Set(Array.from(menorPorGrupo.values()).map((v) => v.id));
+  }, [todosItens]);
+
   const itensFiltrados = useMemo(() => {
     return todosItens.filter((item) => {
+      // Se for compra parcelada no cartão, mostra apenas o lançamento inicial (dia da compra),
+      // ocultando as repetições das demais parcelas nos outros meses.
+      if (
+        item.cartaoId &&
+        item.grupoParcelasId &&
+        !idRepresentantePorGrupo.has(item.id)
+      ) {
+        return false;
+      }
+
       if (origemFiltro.startsWith('conta:')) {
         const cid = origemFiltro.slice('conta:'.length);
         if (item.contaId !== cid && item.contaDestinoId !== cid) return false;
@@ -204,12 +208,12 @@ export function CalendarioPage({
           return true;
       }
     });
-  }, [todosItens, filtroTipo, origemFiltro]);
+  }, [todosItens, filtroTipo, origemFiltro, idRepresentantePorGrupo]);
 
   const porData = useMemo(() => {
     const mapa = new Map<string, LancamentoEnriquecido[]>();
     for (const item of itensFiltrados) {
-      const dt = dataExibicaoCalendario(item);
+      const dt = item.data;
       const arr = mapa.get(dt) ?? [];
       arr.push(item);
       mapa.set(dt, arr);
@@ -525,8 +529,8 @@ export function CalendarioPage({
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
                       <strong>
                         {item.descricao}
-                        {item.parcelaNumero && item.parcelaTotal
-                          ? ` (${item.parcelaNumero}/${item.parcelaTotal})`
+                        {item.parcelaTotal && item.parcelaTotal > 1
+                          ? ` (${item.parcelaTotal}x)`
                           : ''}
                       </strong>
                       <span style={{ fontSize: 11.5, opacity: 0.85 }}>
@@ -560,7 +564,7 @@ export function CalendarioPage({
           </div>
 
           <div className="cal-grid-7">
-            {diasGrade.map(({ data, dentroDoMes }) => {
+            {diasGrade.map(({ data, dentroDoMes }, idxCelula) => {
               const listaDia = porData.get(data) ?? [];
               const ehHoje = data === resumo.hoje;
               const numDia = Number.parseInt(data.slice(8, 10), 10);
@@ -571,7 +575,10 @@ export function CalendarioPage({
                 <div
                   key={data}
                   className={`cal-cell ${!dentroDoMes ? 'fora-mes' : ''} ${ehHoje ? 'hoje' : ''}`}
-                  style={{ minHeight: visao === 'semana' ? 230 : 112 }}
+                  style={{
+                    minHeight: visao === 'semana' ? 230 : 112,
+                    animationDelay: `${Math.min(idxCelula * 14, 320)}ms`,
+                  }}
                 >
                   <div
                     style={{
@@ -620,8 +627,8 @@ export function CalendarioPage({
                       >
                         <span className="cal-chip-desc">
                           {item.descricao}
-                          {item.parcelaNumero && item.parcelaTotal
-                            ? ` ${item.parcelaNumero}/${item.parcelaTotal}`
+                          {item.parcelaTotal && item.parcelaTotal > 1
+                            ? ` (${item.parcelaTotal}x)`
                             : ''}
                         </span>
                         <span className="num" style={{ flexShrink: 0 }}>
@@ -762,8 +769,9 @@ export function CalendarioPage({
 
                     {itemDetalhe.parcelaNumero && itemDetalhe.parcelaTotal && (
                       <div>
-                        <strong>Parcelamento:</strong> Parcela {itemDetalhe.parcelaNumero} de{' '}
-                        {itemDetalhe.parcelaTotal}
+                        <strong>Compra parcelada:</strong> {itemDetalhe.parcelaTotal}x de{' '}
+                        {formatarMoeda(itemDetalhe.valor)} (Total:{' '}
+                        {formatarMoeda(itemDetalhe.valor * itemDetalhe.parcelaTotal)})
                       </div>
                     )}
 

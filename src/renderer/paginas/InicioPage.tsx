@@ -5,6 +5,7 @@ import { formatarMoeda } from '@/dominio/dinheiro';
 import { SeletorMes } from '@/renderer/componentes/SeletorMes';
 import { Termometro } from '@/renderer/componentes/Termometro';
 import { ItemLancamento } from '@/renderer/componentes/ItemLancamento';
+import { MoedaAnimada } from '@/renderer/componentes/AnimacoesVisuais';
 import {
   BadgeBandeira,
   IconBell,
@@ -90,6 +91,79 @@ export function InicioPage({
           <SeletorMes mesReferencia={mesReferencia} onMudarMes={onMudarMes} />
         </div>
       </header>
+
+      <div className="bento-hero-row" aria-label="Destaques rápidos do patrimônio e mês">
+        <div className="hero-accent-card">
+          <div className="hero-grid-pattern" />
+          <div className="hero-shimmer-sq" style={{ right: 52, top: 26, animationDelay: '0.2s' }} />
+          <div className="hero-shimmer-sq" style={{ right: 26, top: 52, animationDelay: '1.5s' }} />
+          <div className="hero-card-body">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.9 }}>
+                Saldo Total Confirmado
+              </span>
+              <span className="hero-pill-white">
+                {resumo.contas.length} {resumo.contas.length === 1 ? 'conta' : 'contas'}
+              </span>
+            </div>
+            <div
+              className="num"
+              style={{ fontSize: 32, fontWeight: 800, marginTop: 10, lineHeight: 1.08 }}
+            >
+              <MoedaAnimada centavos={saldoTotalContas} />
+            </div>
+            <div style={{ fontSize: 12, opacity: 0.88, marginTop: 6 }}>
+              Contas bancárias + dinheiro físico na Carteira
+            </div>
+          </div>
+          <button type="button" className="hero-card-footer" onClick={onIrContas}>
+            <span>Gerenciar contas e carteira</span>
+            <span>→</span>
+          </button>
+        </div>
+
+        <div className="bento-kpi-card">
+          <div className="bento-kpi-body">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span className="metrica-rotulo">Entradas do mês</span>
+              <span className="tag essencial">{formatarMesCurtoBR(mesReferencia)}</span>
+            </div>
+            <div className="num" style={{ fontSize: 28, fontWeight: 800, marginTop: 10, color: 'var(--pine)' }}>
+              <MoedaAnimada centavos={resumo.termometro.renda} />
+            </div>
+            <div className="conta-meta" style={{ marginTop: 6 }}>
+              Salário líquido e receitas previstas/confirmadas
+            </div>
+          </div>
+          <button type="button" className="bento-kpi-footer" onClick={onLancarRenda}>
+            <span>+ Lançar nova receita</span>
+            <span>→</span>
+          </button>
+        </div>
+
+        <div className="bento-kpi-card">
+          <div className="bento-kpi-body">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span className="metrica-rotulo">Comprometido no mês</span>
+              <span className={`tag ${resumo.termometro.noVermelho ? 'superfluo' : 'ajustavel'}`}>
+                {resumo.termometro.semRenda
+                  ? '—'
+                  : `${Math.round((resumo.termometro.comprometido / Math.max(1, resumo.termometro.renda)) * 100)}%`}
+              </span>
+            </div>
+            <div className="num" style={{ fontSize: 28, fontWeight: 800, marginTop: 10 }}>
+              <MoedaAnimada centavos={resumo.termometro.comprometido} />
+            </div>
+            <div className="conta-meta" style={{ marginTop: 6 }}>
+              Fixas + faturas de cartão + gastos variáveis
+            </div>
+          </div>
+          <button type="button" className="bento-kpi-footer" onClick={onIrExtrato}>
+            <span>Ver extrato detalhado</span>
+            <span>→</span>
+          </button>
+        </div>
+      </div>
 
       <Termometro termometro={resumo.termometro} onLancarRenda={onLancarRenda} />
 
@@ -290,30 +364,48 @@ export function InicioPage({
                 </button>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {resumo.contas.map((c) => (
-                  <div key={c.id} className="conta-item">
-                    <LogoBanco banco={c.banco} />
-                    <div className="conta-info">
-                      <div className="conta-nome">{c.nome}</div>
-                      <div className="conta-meta">
-                        {c.tipo === 'carteira'
-                          ? 'Dinheiro físico'
-                          : `${nomeBanco(c.banco)} · ${c.tipo === 'corrente' ? 'Corrente' : 'Poupança'}`}
-                        {c.saldo.previstosVencidosCount > 0 && (
-                          <> · {c.saldo.previstosVencidosCount} previsto(s) pendente(s)</>
-                        )}
+              <div className={resumo.contas.length >= 2 ? 'wallet-grid-2x2' : ''} style={resumo.contas.length < 2 ? { display: 'flex', flexDirection: 'column', gap: 8 } : undefined}>
+                {resumo.contas.map((c) => {
+                  const baseMax = Math.max(Math.abs(saldoTotalContas), Math.abs(c.saldo.saldoConfirmado), 100);
+                  const pctPeso = Math.min(
+                    100,
+                    Math.max(12, Math.round((Math.max(0, c.saldo.saldoConfirmado) / baseMax) * 100))
+                  );
+                  return (
+                    <div key={c.id} className="wallet-mini-card">
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <LogoBanco banco={c.banco} size={28} />
+                        <span className={`tag ${c.saldo.saldoConfirmado < 0 ? 'superfluo' : 'essencial'}`} style={{ fontSize: 10.5 }}>
+                          {c.tipo === 'carteira'
+                            ? 'Espécie'
+                            : c.tipo === 'corrente'
+                              ? 'Corrente'
+                              : 'Poupança'}
+                        </span>
+                      </div>
+                      <div>
+                        <div className="conta-nome" title={c.nome}>{c.nome}</div>
+                        <div className="conta-meta">
+                          {c.tipo === 'carteira' ? 'Dinheiro físico' : nomeBanco(c.banco)}
+                        </div>
+                      </div>
+                      <div
+                        className={`conta-saldo ${
+                          c.saldo.saldoConfirmado < 0 ? 'negativo' : ''
+                        }`}
+                        style={{ textAlign: 'left', fontSize: 17 }}
+                      >
+                        <MoedaAnimada centavos={c.saldo.saldoConfirmado} />
+                      </div>
+                      <div className="limite-bar" style={{ height: 5 }}>
+                        <div
+                          className={`limite-bar-fill ${c.saldo.saldoConfirmado < 0 ? 'critico' : ''}`}
+                          style={{ width: `${pctPeso}%` }}
+                        />
                       </div>
                     </div>
-                    <div
-                      className={`conta-saldo ${
-                        c.saldo.saldoConfirmado < 0 ? 'negativo' : ''
-                      }`}
-                    >
-                      {formatarMoeda(c.saldo.saldoConfirmado)}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

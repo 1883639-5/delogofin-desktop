@@ -17,6 +17,8 @@ interface ConfiguracoesPageProps {
   onErro: (msg: string) => void;
   onAbrirConflito: () => void;
   onIrAtualizacoes?: () => void;
+  modeloVisual?: 'embrix' | 'fusao';
+  onMudarModeloVisual?: (modelo: 'embrix' | 'fusao', ev?: React.MouseEvent) => void;
 }
 
 export function ConfiguracoesPage({
@@ -26,6 +28,8 @@ export function ConfiguracoesPage({
   onErro,
   onAbrirConflito,
   onIrAtualizacoes,
+  modeloVisual = 'fusao',
+  onMudarModeloVisual,
 }: ConfiguracoesPageProps) {
   const [nome, setNome] = useState(config.nome);
   const [nomePc, setNomePc] = useState(config.nomeDispositivo);
@@ -194,6 +198,75 @@ export function ConfiguracoesPage({
           </div>
         )}
       </header>
+
+      {onMudarModeloVisual && (
+        <section className="card">
+          <div className="card-header" style={{ marginBottom: 12 }}>
+            <div>
+              <h2 className="card-title">Aparência e Modelo de Design</h2>
+              <div className="card-subtitle">
+                Alterne instantaneamente entre os dois modelos visuais modernos (também disponível na barra superior)
+              </div>
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <button
+              type="button"
+              className="conta-item"
+              style={{
+                textAlign: 'left',
+                borderColor: modeloVisual === 'embrix' ? 'var(--accent)' : undefined,
+                borderWidth: modeloVisual === 'embrix' ? 2 : 1,
+              }}
+              onClick={(ev) => onMudarModeloVisual('embrix', ev)}
+            >
+              <div
+                className="lanc-cat-dot"
+                style={{ background: '#FF5B1F', color: '#FFFFFF', fontWeight: 800 }}
+              >
+                E
+              </div>
+              <div className="conta-info">
+                <div className="lanc-desc-linha">
+                  <span className="conta-nome">1. Modelo Embrix</span>
+                  {modeloVisual === 'embrix' && <span className="tag parcela">Ativo</span>}
+                </div>
+                <div className="conta-meta">
+                  Carvão studio profundo + Laranja Vermilion vibrante (#FF5B1F)
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className="conta-item"
+              style={{
+                textAlign: 'left',
+                borderColor: modeloVisual === 'fusao' ? 'var(--accent)' : undefined,
+                borderWidth: modeloVisual === 'fusao' ? 2 : 1,
+              }}
+              onClick={(ev) => onMudarModeloVisual('fusao', ev)}
+            >
+              <div
+                className="lanc-cat-dot"
+                style={{ background: '#19735B', color: '#D4F06A', fontWeight: 800 }}
+              >
+                D+
+              </div>
+              <div className="conta-info">
+                <div className="lanc-desc-linha">
+                  <span className="conta-nome">4. Fusão DelogoFin</span>
+                  {modeloVisual === 'fusao' && <span className="tag essencial">Ativo</span>}
+                </div>
+                <div className="conta-meta">
+                  Esmeralda &amp; Lima com superfícies translúcidas e brilho ambiente
+                </div>
+              </div>
+            </button>
+          </div>
+        </section>
+      )}
 
       <div className="grid-2" style={{ alignItems: 'start' }}>
         <section className="card">

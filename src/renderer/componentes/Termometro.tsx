@@ -1,5 +1,6 @@
 import type { TermometroMes } from '@/compartilhado/tipos';
 import { formatarMoeda } from '@/dominio/dinheiro';
+import { MoedaAnimada } from './AnimacoesVisuais';
 
 interface TermometroProps {
   termometro: TermometroMes;
@@ -41,7 +42,7 @@ export function Termometro({ termometro, onLancarRenda }: TermometroProps) {
               semRenda ? '' : noVermelho ? 'negativo' : 'positivo'
             }`}
           >
-            {semRenda ? formatarMoeda(comprometido) : formatarMoeda(sobra)}
+            <MoedaAnimada centavos={semRenda ? comprometido : sobra} />
           </div>
         </div>
 
@@ -106,7 +107,9 @@ export function Termometro({ termometro, onLancarRenda }: TermometroProps) {
           <div className="metrica-rotulo">
             Renda prevista
           </div>
-          <div className="metrica-valor">{formatarMoeda(renda)}</div>
+          <div className="metrica-valor">
+            <MoedaAnimada centavos={renda} />
+          </div>
           <div className="metrica-pct">Receitas do mês</div>
         </div>
 
@@ -115,7 +118,9 @@ export function Termometro({ termometro, onLancarRenda }: TermometroProps) {
             <span className="dot-legenda" style={{ background: 'var(--slate-bar)' }} />
             Contas fixas
           </div>
-          <div className="metrica-valor">{formatarMoeda(fixas)}</div>
+          <div className="metrica-valor">
+            <MoedaAnimada centavos={fixas} />
+          </div>
           <div className="metrica-pct">{semRenda ? '—' : `${percentuais.fixas}% da renda`}</div>
         </div>
 
@@ -124,16 +129,20 @@ export function Termometro({ termometro, onLancarRenda }: TermometroProps) {
             <span className="dot-legenda" style={{ background: 'var(--amber)' }} />
             Faturas do mês
           </div>
-          <div className="metrica-valor">{formatarMoeda(faturas)}</div>
+          <div className="metrica-valor">
+            <MoedaAnimada centavos={faturas} />
+          </div>
           <div className="metrica-pct">{semRenda ? '—' : `${percentuais.faturas}% da renda`}</div>
         </div>
 
         <div className="metrica-box">
           <div className="metrica-rotulo">
-            <span className="dot-legenda" style={{ background: 'var(--pine)' }} />
+            <span className="dot-legenda" style={{ background: 'var(--accent)' }} />
             Variáveis (conta)
           </div>
-          <div className="metrica-valor">{formatarMoeda(variaveis)}</div>
+          <div className="metrica-valor">
+            <MoedaAnimada centavos={variaveis} />
+          </div>
           <div className="metrica-pct">{semRenda ? '—' : `${percentuais.variaveis}% da renda`}</div>
         </div>
       </div>

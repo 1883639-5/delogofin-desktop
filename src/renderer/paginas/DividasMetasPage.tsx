@@ -5,6 +5,7 @@ import { formatarMoeda, formatarMoedaSemSimbolo, parsearCentavos } from '@/domin
 import { simularEconomiaJurosAvalanche } from '@/dominio/dividas';
 import { api } from '@/renderer/api';
 import { IconClose, IconEdit, IconPlus, IconTrash } from '@/renderer/componentes/Icones';
+import { AnelProgressoSvg, MoedaAnimada } from '@/renderer/componentes/AnimacoesVisuais';
 
 interface DividasMetasPageProps {
   versaoRefresh: number;
@@ -265,7 +266,7 @@ export function DividasMetasPage({
         <div className="metrica-box">
           <div className="metrica-rotulo">Total em dívidas</div>
           <div className="metrica-valor" style={{ color: totalDividas > 0 ? 'var(--coral)' : 'var(--pine)' }}>
-            {formatarMoeda(totalDividas)}
+            <MoedaAnimada centavos={totalDividas} />
           </div>
           <div className="metrica-pct">{dividas.length} ativa(s)</div>
         </div>
@@ -273,14 +274,16 @@ export function DividasMetasPage({
         <div className="metrica-box">
           <div className="metrica-rotulo">Juros estimados / mês</div>
           <div className="metrica-valor" style={{ color: totalJurosMes > 0 ? 'var(--coral)' : 'var(--ink)' }}>
-            {formatarMoeda(totalJurosMes)}
+            <MoedaAnimada centavos={totalJurosMes} />
           </div>
           <div className="metrica-pct">Custo mensal sem amortizar</div>
         </div>
 
         <div className="metrica-box">
           <div className="metrica-rotulo">Mínimos obrigatórios</div>
-          <div className="metrica-valor">{formatarMoeda(totalMinimos)}</div>
+          <div className="metrica-valor">
+            <MoedaAnimada centavos={totalMinimos} />
+          </div>
           <div className="metrica-pct">Soma das parcelas/mínimos</div>
         </div>
 
@@ -416,10 +419,18 @@ export function DividasMetasPage({
             {metas.map((m) => (
               <div key={m.id} className="cartao-box">
                 <div className="cartao-topo">
-                  <div>
-                    <div className="conta-nome">{m.nome}</div>
-                    <div className="conta-meta">
-                      {m.prazo ? `Prazo: ${formatarDataBR(m.prazo)}` : 'Sem prazo definido'}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <AnelProgressoSvg
+                      percentual={m.percentualConcluido}
+                      tamanho={60}
+                      espessura={5.5}
+                      cor="var(--accent)"
+                    />
+                    <div>
+                      <div className="conta-nome" style={{ fontSize: 15.5 }}>{m.nome}</div>
+                      <div className="conta-meta">
+                        {m.prazo ? `Prazo: ${formatarDataBR(m.prazo)}` : 'Sem prazo definido'}
+                      </div>
                     </div>
                   </div>
                   <span className="tag essencial">{m.percentualConcluido}%</span>
