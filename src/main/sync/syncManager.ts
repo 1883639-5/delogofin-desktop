@@ -13,6 +13,12 @@ import { SCHEMA_VERSION } from '@/main/db/schema';
 import type { RepositorioDelogoFin } from '@/main/db/repositorio';
 import type { CofreCredenciais } from '@/main/seguranca/cofre';
 import type { AdaptadorDrive, MetaSyncRemoto } from './tiposSync';
+import type { FilaMobile, ResumoMobile } from '@/compartilhado/tiposMobileSync';
+
+export interface PonteMobileSync {
+  gerarResumo: () => ResumoMobile;
+  consumirFila: (fila: FilaMobile) => { aplicados: number; filaRestante: FilaMobile };
+}
 
 export interface OpcoesSyncManager {
   caminhoBancoLocal: string;
@@ -22,6 +28,7 @@ export interface OpcoesSyncManager {
   drive: AdaptadorDrive;
   debounceMs?: number;
   aoMudarStatus?: (status: StatusSyncInfo) => void;
+  ponteMobile?: PonteMobileSync;
 }
 
 function sha256Buffer(buf: Buffer): string {
@@ -218,7 +225,9 @@ export class SyncManager {
 
       // Caso 1: Primeiro envio para o Google Drive (nenhum arquivo remoto ainda)
       if (!metaRemoto) {
+        await this.consumirFilaMobileSeHouver();
         await this.enviarVersaoLocal(1);
+        await this.publicarResumoMobile();
         return this.obterStatus();
       }
 
@@ -247,17 +256,30 @@ export class SyncManager {
 
         // Sem alterações locais concorrentes -> baixa do Drive com segurança
         await this.baixarVersaoRemota(metaRemoto);
+        const aplicouDoMobile = await this.consumirFilaMobileSeHouver();
+        if (aplicouDoMobile) {
+          await this.enviarVersaoLocal(metaRemoto.syncVersion + 1);
+        }
+        await this.publicarResumoMobile();
         return this.obterStatus();
       }
 
-      // Caso 3: Mesma versão (ou local à frente) e existem alterações pendentes -> envia para o Drive
-      if (cfg.alteracoesPendentes || metaRemoto.syncVersion < cfg.ultimaVersaoSync) {
+      const aplicouFilaMobile = await this.consumirFilaMobileSeHouver();
+
+      // Caso 3: Mesma versão (ou local à frente) e existem alterações pendentes (locais ou vindas do celular)
+      if (
+        aplicouFilaMobile ||
+        cfg.alteracoesPendentes ||
+        metaRemoto.syncVersion < cfg.ultimaVersaoSync
+      ) {
         const proximaVersao = Math.max(metaRemoto.syncVersion, cfg.ultimaVersaoSync) + 1;
         await this.enviarVersaoLocal(proximaVersao);
+        await this.publicarResumoMobile();
         return this.obterStatus();
       }
 
-      // Caso 4: Já está 100% em dia
+      // Caso 4: Já está 100% em dia (garante que o resumo mobile exista atualizado)
+      await this.publicarResumoMobile();
       this.estado = 'sincronizado';
       this.conflito = null;
       this.notificar();
@@ -274,6 +296,40 @@ export class SyncManager {
       return this.obterStatus();
     } finally {
       this.emAndamento = false;
+    }
+  }
+
+  private async consumirFilaMobileSeHouver(): Promise<boolean> {
+    const ponte = this.opcoes.ponteMobile;
+    if (!ponte || !this.opcoes.drive.lerJson || !this.opcoes.drive.escreverJson) {
+      return false;
+    }
+    try {
+      const bruto = await this.opcoes.drive.lerJson('fila-mobile.json');
+      if (!bruto || typeof bruto !== 'object') return false;
+      const fila = bruto as FilaMobile;
+      if (!Array.isArray(fila.itens) || fila.itens.length === 0) return false;
+
+      const resultado = ponte.consumirFila(fila);
+      if (resultado.aplicados > 0) {
+        await this.opcoes.drive.escreverJson('fila-mobile.json', resultado.filaRestante);
+        return true;
+      }
+      return false;
+    } catch {
+      // Falha na fila mobile não deve interromper o sync principal do Desktop
+      return false;
+    }
+  }
+
+  private async publicarResumoMobile(): Promise<void> {
+    const ponte = this.opcoes.ponteMobile;
+    if (!ponte || !this.opcoes.drive.escreverJson) return;
+    try {
+      const resumo = ponte.gerarResumo();
+      await this.opcoes.drive.escreverJson('resumo-mobile.json', resumo);
+    } catch {
+      // Falha ao gerar resumo mobile não deve invalidar o sync do Desktop
     }
   }
 

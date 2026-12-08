@@ -11,6 +11,7 @@ import { RepositorioDelogoFin } from '@/main/db/repositorio';
 import { CofreCredenciais, type ProvedorCriptografia } from '@/main/seguranca/cofre';
 import { GoogleDriveClient } from '@/main/sync/googleDriveClient';
 import { iniciarLoginGoogleDesktop } from '@/main/sync/googleOAuth';
+import { consumirFilaMobile, gerarResumoMobile } from '@/main/sync/ponteMobile';
 import { SyncManager } from '@/main/sync/syncManager';
 import type { AdaptadorDrive } from '@/main/sync/tiposSync';
 import {
@@ -88,6 +89,10 @@ export class ServicosDelogoFin {
       cofre: this.cofre,
       drive,
       aoMudarStatus: opcoes.aoMudarStatusSync,
+      ponteMobile: {
+        gerarResumo: () => gerarResumoMobile(this.repo, this.consultor),
+        consumirFila: (fila) => consumirFilaMobile(fila, this.repo, this.consultor),
+      },
     });
 
     this.gemini = new GeminiClient(this.cofre, () => this.repo);

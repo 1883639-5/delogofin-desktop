@@ -11,3 +11,8 @@ cofre.enc
 .DS_Store
 Thumbs.db
 coverage/
+mobile/node_modules/
+mobile/dist/
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/android/local.properties

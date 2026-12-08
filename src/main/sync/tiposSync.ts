@@ -32,4 +32,10 @@ export interface AdaptadorDrive {
 
   /** Baixa um backup específico pelo ID. */
   baixarBackup(backupId: string): Promise<Buffer>;
+
+  /** Lê um arquivo JSON auxiliar dentro de `DelogoFin/` (ex.: `fila-mobile.json`). */
+  lerJson?(nomeArquivo: string): Promise<unknown | null>;
+
+  /** Cria ou atualiza um arquivo JSON auxiliar dentro de `DelogoFin/` (ex.: `resumo-mobile.json`). */
+  escreverJson?(nomeArquivo: string, dados: unknown): Promise<void>;
 }

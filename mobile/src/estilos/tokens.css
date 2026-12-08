@@ -1,0 +1,145 @@
+/* ==========================================================================
+   DELOGOFIN MOBILE DESIGN SYSTEM — v1.4.0 (Fiel ao Desktop)
+   Modelos:
+     1. [data-modelo='fusao']  — Fusão DelogoFin (Esmeralda + Lima)
+     2. [data-modelo='embrix'] — Embrix (Carvão Studio + Vermilion #FF5B1F)
+   Temas:
+     - [data-tema='escuro']
+     - [data-tema='claro']
+   ========================================================================== */
+
+:root {
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ==================== FUSÃO DELOGOFIN — ESCURO ==================== */
+:root,
+[data-modelo='fusao'][data-tema='escuro'] {
+  --bg: #0c1216;
+  --surface: #151f26;
+  --surface-2: #1d2a33;
+  --surface-3: #253540;
+  --ink: #f1f6f4;
+  --muted: #8ea19b;
+  --line: rgba(241, 246, 244, 0.09);
+  --line-strong: rgba(241, 246, 244, 0.16);
+  --accent: #1f8a6e;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(31, 138, 110, 0.22);
+  --cta: #d4f06a;
+  --cta-ink: #0a1310;
+  --good: #5ce0a0;
+  --good-soft: rgba(92, 224, 160, 0.14);
+  --bad: #ff7a68;
+  --bad-soft: rgba(255, 122, 104, 0.15);
+  --warn: #f4bf58;
+  --warn-soft: rgba(244, 191, 88, 0.15);
+  --card-color: #6ea8fe;
+  --card-soft: rgba(110, 168, 254, 0.15);
+  --slate-bar: #648299;
+  --nav-bg: rgba(16, 24, 29, 0.94);
+  --hero-grad: linear-gradient(145deg, #19735b 0%, #10493a 65%, #112a27 100%);
+  --hero-ring-bg: linear-gradient(145deg, #133c34 0%, #0f1f21 60%, #151d23 100%);
+  --ring-stroke: #d4f06a;
+  --backdrop: rgba(3, 7, 10, 0.72);
+}
+
+/* ==================== FUSÃO DELOGOFIN — CLARO ==================== */
+[data-modelo='fusao'][data-tema='claro'] {
+  --bg: #f2f5f2;
+  --surface: #ffffff;
+  --surface-2: #e9efe9;
+  --surface-3: #dce5dc;
+  --ink: #111a17;
+  --muted: #5d6e67;
+  --line: rgba(17, 26, 23, 0.09);
+  --line-strong: rgba(17, 26, 23, 0.17);
+  --accent: #19735b;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(25, 115, 91, 0.12);
+  --cta: #d4f06a;
+  --cta-ink: #101f1a;
+  --good: #186b54;
+  --good-soft: rgba(24, 107, 84, 0.12);
+  --bad: #d14130;
+  --bad-soft: rgba(209, 65, 48, 0.12);
+  --warn: #b47104;
+  --warn-soft: rgba(217, 148, 18, 0.14);
+  --card-color: #2563eb;
+  --card-soft: rgba(37, 99, 235, 0.11);
+  --slate-bar: #496478;
+  --nav-bg: rgba(255, 255, 255, 0.94);
+  --hero-grad: linear-gradient(145deg, #19735b 0%, #10493a 100%);
+  --hero-ring-bg: linear-gradient(145deg, #19735b 0%, #10493a 100%);
+  --ring-stroke: #d4f06a;
+  --backdrop: rgba(9, 15, 13, 0.52);
+}
+
+/* ==================== EMBRIX — ESCURO ==================== */
+[data-modelo='embrix'][data-tema='escuro'] {
+  --bg: #11100f;
+  --surface: #1d1c1b;
+  --surface-2: #282624;
+  --surface-3: #33302d;
+  --ink: #f2f0ee;
+  --muted: #a9a49e;
+  --line: rgba(242, 240, 238, 0.09);
+  --line-strong: rgba(242, 240, 238, 0.17);
+  --accent: #ff5b1f;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(255, 91, 31, 0.2);
+  --cta: #ff5b1f;
+  --cta-ink: #ffffff;
+  --good: #6fd18d;
+  --good-soft: rgba(111, 209, 141, 0.15);
+  --bad: #ff8f9c;
+  --bad-soft: rgba(255, 143, 156, 0.16);
+  --warn: #f2c062;
+  --warn-soft: rgba(242, 192, 98, 0.16);
+  --card-color: #ff8a50;
+  --card-soft: rgba(255, 138, 80, 0.15);
+  --slate-bar: #7c7770;
+  --nav-bg: rgba(20, 19, 18, 0.94);
+  --hero-grad: linear-gradient(145deg, #ff5b1f 0%, #c93d0a 100%);
+  --hero-ring-bg: linear-gradient(145deg, #2a140b 0%, #161311 65%, #141312 100%);
+  --ring-stroke: #ff5b1f;
+  --backdrop: rgba(6, 5, 5, 0.74);
+}
+
+/* ==================== EMBRIX — CLARO ==================== */
+[data-modelo='embrix'][data-tema='claro'] {
+  --bg: #f2f0ed;
+  --surface: #fcfbfb;
+  --surface-2: #eae7e2;
+  --surface-3: #ded9d2;
+  --ink: #1b1813;
+  --muted: #696259;
+  --line: rgba(27, 24, 19, 0.09);
+  --line-strong: rgba(27, 24, 19, 0.17);
+  --accent: #ff5b1f;
+  --accent-ink: #ffffff;
+  --accent-soft: #fce8e1;
+  --cta: #ff5b1f;
+  --cta-ink: #ffffff;
+  --good: #23703a;
+  --good-soft: rgba(35, 112, 58, 0.13);
+  --bad: #b0293d;
+  --bad-soft: rgba(176, 41, 61, 0.12);
+  --warn: #8c5d00;
+  --warn-soft: rgba(217, 148, 18, 0.15);
+  --card-color: #ea580c;
+  --card-soft: rgba(234, 88, 12, 0.11);
+  --slate-bar: #6b645b;
+  --nav-bg: rgba(252, 251, 251, 0.94);
+  --hero-grad: linear-gradient(145deg, #ff5b1f 0%, #d4420e 100%);
+  --hero-ring-bg: linear-gradient(145deg, #1f1b18 0%, #2d1810 100%);
+  --ring-stroke: #ff5b1f;
+  --backdrop: rgba(14, 12, 10, 0.52);
+}

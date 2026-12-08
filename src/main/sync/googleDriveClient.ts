@@ -309,4 +309,20 @@ export class GoogleDriveClient implements AdaptadorDrive {
   public async baixarBackup(backupId: string): Promise<Buffer> {
     return this.baixarPorId(backupId);
   }
+
+  public async lerJson(nomeArquivo: string): Promise<unknown | null> {
+    const raiz = await this.garantirPastaRaiz();
+    const arq = await this.buscarArquivoPorNome(nomeArquivo, raiz);
+    if (!arq) return null;
+    const buf = await this.baixarPorId(arq.id);
+    const texto = buf.toString('utf8').trim();
+    if (!texto) return null;
+    return JSON.parse(texto) as unknown;
+  }
+
+  public async escreverJson(nomeArquivo: string, dados: unknown): Promise<void> {
+    const raiz = await this.garantirPastaRaiz();
+    const conteudo = Buffer.from(JSON.stringify(dados, null, 2), 'utf8');
+    await this.upsertArquivoBinario(nomeArquivo, raiz, conteudo, 'application/json');
+  }
 }
