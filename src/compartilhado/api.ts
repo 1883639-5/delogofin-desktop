@@ -201,6 +201,12 @@ export interface DelogoFinAPI {
   resolverConflitoSync: (escolha: 'usar_local' | 'usar_remoto') => Promise<StatusSyncInfo>;
   listarBackupsRemotos: () => Promise<BackupRemotoInfo[]>;
   restaurarBackupRemoto: (backupId: string) => Promise<StatusSyncInfo>;
+  obterPareamentoMobile: () => Promise<{
+    clientId: string;
+    clientSecret: string;
+    email: string | null;
+    codigoPareamento: string | null;
+  }>;
 
   // Eventos em tempo real (somente Electron)
   aoMudarStatusSync?: (callback: (status: StatusSyncInfo) => void) => () => void;

@@ -38,6 +38,9 @@ jobs:
 
       - name: Checar tipos, rodar testes e gerar build web
         working-directory: mobile
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           npm run typecheck
           npm test

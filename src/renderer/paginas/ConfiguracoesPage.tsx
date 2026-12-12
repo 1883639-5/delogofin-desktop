@@ -46,6 +46,31 @@ export function ConfiguracoesPage({
   const [geminiKey, setGeminiKey] = useState('');
   const [salvandoIa, setSalvandoIa] = useState(false);
 
+  const [pareamentoMobile, setPareamentoMobile] = useState<{
+    clientId: string;
+    clientSecret: string;
+    email: string | null;
+    codigoPareamento: string | null;
+  } | null>(null);
+
+  async function revelarPareamentoMobile() {
+    try {
+      const info = await api.obterPareamentoMobile();
+      setPareamentoMobile(info);
+    } catch (err) {
+      onErro(err instanceof Error ? err.message : 'Erro ao ler credenciais para o Mobile.');
+    }
+  }
+
+  async function copiarTexto(valor: string, rotulo: string) {
+    try {
+      await navigator.clipboard.writeText(valor);
+      onAtualizado(`${rotulo} copiado para a área de transferência!`);
+    } catch {
+      onErro('Não foi possível copiar automaticamente.');
+    }
+  }
+
   useEffect(() => {
     void api.obterStatusIa().then(setStatusIa).catch(() => undefined);
   }, []);
@@ -360,6 +385,86 @@ export function ConfiguracoesPage({
                 <button type="button" className="btn btn-danger" onClick={desconectarDrive}>
                   Desconectar
                 </button>
+              </div>
+
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: 'var(--surface-2)',
+                  border: '1px solid var(--line)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 13 }}>
+                  Conectar DelogoFin Mobile (Android)
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  Copie o Código Rápido para conectar o celular direto sem login no navegador, ou copie o Client ID / Secret para configurar nos Secrets do GitHub.
+                </div>
+                {!pareamentoMobile ? (
+                  <div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={revelarPareamentoMobile}
+                    >
+                      Gerar Código Rápido e ver IDs do Google
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {pareamentoMobile.codigoPareamento && (
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() =>
+                            copiarTexto(
+                              pareamentoMobile.codigoPareamento!,
+                              'Código Rápido Mobile'
+                            )
+                          }
+                        >
+                          Copiar Código Rápido p/ o Celular (DFMOB1)
+                        </button>
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {pareamentoMobile.clientId && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() =>
+                            copiarTexto(pareamentoMobile.clientId, 'GOOGLE_CLIENT_ID')
+                          }
+                        >
+                          Copiar GOOGLE_CLIENT_ID
+                        </button>
+                      )}
+                      {pareamentoMobile.clientSecret && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() =>
+                            copiarTexto(pareamentoMobile.clientSecret, 'GOOGLE_CLIENT_SECRET')
+                          }
+                        >
+                          Copiar GOOGLE_CLIENT_SECRET
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setPareamentoMobile(null)}
+                      >
+                        Ocultar
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div style={{ paddingTop: 10, borderTop: '1px solid var(--line)' }}>

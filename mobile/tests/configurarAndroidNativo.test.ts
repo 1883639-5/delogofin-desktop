@@ -56,7 +56,8 @@ describe('configurar-android-nativo', () => {
     const oauth = gerarOAuthLoopbackPluginJava();
     expect(oauth).toContain('@CapacitorPlugin(name = "OAuthLoopback")');
     expect(oauth).toContain('InetAddress.getByName("127.0.0.1")');
-    expect(oauth).toContain('com.delogofin.mobile://oauth-done');
+    expect(oauth).toContain('FLAG_ACTIVITY_CLEAR_TOP');
+    expect(oauth).toContain('intent://oauth-done#Intent;scheme=com.delogofin.mobile');
 
     const widget = gerarQuickAddWidgetProviderJava();
     expect(widget).toContain('com.delogofin.mobile://novo?tipo=despesa');

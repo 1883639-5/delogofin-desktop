@@ -1,5 +1,5 @@
 import { Browser } from '@capacitor/browser';
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import {
   lerCredenciaisGoogle,
   lerOAuthPendente,
@@ -21,11 +21,22 @@ const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo';
 
 export const REDIRECT_URI_ANDROID = 'com.delogofin.mobile:/oauth2redirect';
+export const PREFIXO_PAREAMENTO = 'DFMOB1:';
 
 const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/userinfo.email',
 ].join(' ');
+
+export function obterCredenciaisEmbutidas(): {
+  clientId: string;
+  clientSecret?: string;
+} {
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  const clientId = (env?.VITE_GOOGLE_CLIENT_ID ?? '').trim();
+  const clientSecret = (env?.VITE_GOOGLE_CLIENT_SECRET ?? '').trim() || undefined;
+  return { clientId, clientSecret };
+}
 
 function bytesParaBase64Url(bytes: Uint8Array): string {
   let bin = '';
@@ -60,6 +71,66 @@ export function obterRedirectUriMobile(): string {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
+async function postFormUrlEncoded<T>(
+  url: string,
+  body: URLSearchParams
+): Promise<{ ok: boolean; status: number; json: T }> {
+  if (Capacitor.isNativePlatform()) {
+    const resp = await CapacitorHttp.post({
+      url,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      data: body.toString(),
+    });
+    const parsed =
+      typeof resp.data === 'string'
+        ? (JSON.parse(resp.data) as T)
+        : (resp.data as T);
+    return {
+      ok: resp.status >= 200 && resp.status < 300,
+      status: resp.status,
+      json: parsed,
+    };
+  }
+
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+  });
+  const json = (await resp.json()) as T;
+  return { ok: resp.ok, status: resp.status, json };
+}
+
+async function buscarEmailGoogle(accessToken: string): Promise<string | null> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const resp = await CapacitorHttp.get({
+        url: GOOGLE_USERINFO_URL,
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (resp.status >= 200 && resp.status < 300) {
+        const data =
+          typeof resp.data === 'string'
+            ? (JSON.parse(resp.data) as { email?: string })
+            : (resp.data as { email?: string });
+        return data?.email ?? null;
+      }
+      return null;
+    }
+
+    const userResp = await fetch(GOOGLE_USERINFO_URL, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (userResp.ok) {
+      const userJson = (await userResp.json()) as { email?: string };
+      return userJson.email ?? null;
+    }
+  } catch {
+    // E-mail é opcional
+  }
+  return null;
+}
+
 async function trocarCodigoPorTokens(params: {
   code: string;
   clientId: string;
@@ -78,22 +149,16 @@ async function trocarCodigoPorTokens(params: {
     body.set('client_secret', params.clientSecret.trim());
   }
 
-  const resp = await fetch(GOOGLE_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-
-  const json = (await resp.json()) as {
+  const { ok, json } = await postFormUrlEncoded<{
     access_token?: string;
     refresh_token?: string;
     expires_in?: number;
     scope?: string;
     error?: string;
     error_description?: string;
-  };
+  }>(GOOGLE_TOKEN_URL, body);
 
-  if (!resp.ok || !json.access_token) {
+  if (!ok || !json.access_token) {
     throw new Error(
       json.error_description ?? json.error ?? 'Falha ao autenticar com o Google.'
     );
@@ -101,25 +166,14 @@ async function trocarCodigoPorTokens(params: {
 
   if (json.scope && !json.scope.includes('drive')) {
     throw new Error(
-      'Marque a permissão do Google Drive na tela do Google ao autorizar o DelogoFin.'
+      'A permissão do Google Drive não veio autorizada. Acesse myaccount.google.com/connections, remova o acesso antigo do DelogoFin e conecte novamente marcando a permissão do Drive.'
     );
   }
 
   const atual = await lerCredenciaisGoogle();
   const expiraEm = Date.now() + (json.expires_in ?? 3600) * 1000 - 60_000;
-
-  let email = atual?.email ?? 'Conta Google conectada';
-  try {
-    const userResp = await fetch(GOOGLE_USERINFO_URL, {
-      headers: { Authorization: `Bearer ${json.access_token}` },
-    });
-    if (userResp.ok) {
-      const userJson = (await userResp.json()) as { email?: string };
-      if (userJson.email) email = userJson.email;
-    }
-  } catch {
-    // E-mail é opcional
-  }
+  const emailObtido = await buscarEmailGoogle(json.access_token);
+  const email = emailObtido ?? atual?.email ?? 'Conta Google conectada';
 
   const credenciais: CredenciaisGoogleMobile = {
     clientId: params.clientId,
@@ -135,16 +189,17 @@ async function trocarCodigoPorTokens(params: {
 
 /**
  * Inicia o fluxo OAuth 2.0 PKCE.
- * - No Android nativo: abre servidor loopback `127.0.0.1` via plugin `OAuthLoopback`,
- *   reutilizando o mesmo Client ID + Client Secret de App para Computador do Desktop.
- * - No navegador web: redireciona a página para o Google e conclui no retorno via `concluirRedirectOAuthWebSePresente()`.
+ * Usa automaticamente as credenciais embutidas via GitHub Secrets quando não informadas manualmente.
  */
 export async function iniciarLoginGoogleMobile(
-  clientIdInput: string,
+  clientIdInput?: string,
   clientSecretInput?: string
 ): Promise<CredenciaisGoogleMobile | null> {
-  const clientId = clientIdInput.trim();
-  const clientSecret = clientSecretInput?.trim() || undefined;
+  const embutidas = obterCredenciaisEmbutidas();
+  const clientId = (clientIdInput?.trim() || embutidas.clientId).trim();
+  const clientSecret =
+    (clientSecretInput?.trim() || embutidas.clientSecret || '').trim() || undefined;
+
   if (clientId.length < 10) {
     throw new Error('Informe um Client ID do Google Cloud válido.');
   }
@@ -169,6 +224,7 @@ export async function iniciarLoginGoogleMobile(
       code_challenge_method: 'S256',
       state,
       access_type: 'offline',
+      include_granted_scopes: 'true',
       prompt: 'consent',
     });
     const authUrl = `${GOOGLE_AUTH_URL}?${authParams.toString()}`;
@@ -194,6 +250,7 @@ export async function iniciarLoginGoogleMobile(
     code_challenge_method: 'S256',
     state,
     access_type: 'offline',
+    include_granted_scopes: 'true',
     prompt: 'consent',
   });
   const authUrl = `${GOOGLE_AUTH_URL}?${authParams.toString()}`;
@@ -229,6 +286,86 @@ export async function iniciarLoginGoogleMobile(
 }
 
 /**
+ * Decodifica um Código Rápido gerado pelo DelogoFin Desktop (`DFMOB1:<base64>`).
+ */
+export function decodificarCodigoPareamento(codigoBruto: string): {
+  clientId: string;
+  clientSecret?: string;
+  refreshToken: string;
+  email?: string;
+} {
+  const limpo = codigoBruto.trim();
+  if (!limpo.startsWith(PREFIXO_PAREAMENTO)) {
+    throw new Error('Código inválido. Ele deve começar com DFMOB1:');
+  }
+  const b64 = limpo
+    .slice(PREFIXO_PAREAMENTO.length)
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+
+  let jsonStr = '';
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    jsonStr = new TextDecoder().decode(bytes);
+  } catch {
+    throw new Error('Não foi possível ler o código de pareamento.');
+  }
+
+  let obj: Record<string, unknown>;
+  try {
+    obj = JSON.parse(jsonStr) as Record<string, unknown>;
+  } catch {
+    throw new Error('Formato interno do código de pareamento inválido.');
+  }
+
+  const clientId = typeof obj.clientId === 'string' ? obj.clientId.trim() : '';
+  const clientSecret =
+    typeof obj.clientSecret === 'string' && obj.clientSecret.trim()
+      ? obj.clientSecret.trim()
+      : undefined;
+  const refreshToken =
+    typeof obj.refreshToken === 'string' ? obj.refreshToken.trim() : '';
+  const email =
+    typeof obj.email === 'string' && obj.email.trim() ? obj.email.trim() : undefined;
+
+  if (clientId.length < 10 || refreshToken.length < 10) {
+    throw new Error('Código de pareamento incompleto. Gere um novo código no Desktop.');
+  }
+
+  return { clientId, clientSecret, refreshToken, email };
+}
+
+/**
+ * Conecta diretamente usando o Código Rápido do Desktop (sem precisar abrir navegador).
+ */
+export async function conectarComCodigoPareamento(
+  codigoBruto: string
+): Promise<CredenciaisGoogleMobile> {
+  const dados = decodificarCodigoPareamento(codigoBruto);
+  await salvarCredenciaisGoogle({
+    clientId: dados.clientId,
+    clientSecret: dados.clientSecret,
+    refreshToken: dados.refreshToken,
+    email: dados.email,
+  });
+
+  const token = await obterAccessTokenValidoMobile();
+  const atual = await lerCredenciaisGoogle();
+  const emailFinal = atual?.email ?? (await buscarEmailGoogle(token)) ?? 'Conta Google conectada';
+
+  const finalCred: CredenciaisGoogleMobile = {
+    ...(atual ?? { clientId: dados.clientId }),
+    email: emailFinal,
+  };
+  await salvarCredenciaisGoogle(finalCred);
+  return finalCred;
+}
+
+/**
  * Captura o retorno OAuth `?code=...&state=...` quando executado em navegador web.
  */
 export async function concluirRedirectOAuthWebSePresente(): Promise<CredenciaisGoogleMobile | null> {
@@ -243,7 +380,6 @@ export async function concluirRedirectOAuthWebSePresente(): Promise<CredenciaisG
   const pendente = await lerOAuthPendente();
   await salvarOAuthPendente(null);
 
-  // Limpa parâmetros sensíveis da URL
   const urlLimpa = `${window.location.origin}${window.location.pathname}`;
   window.history.replaceState({}, document.title, urlLimpa);
 
@@ -268,7 +404,11 @@ export async function concluirRedirectOAuthWebSePresente(): Promise<CredenciaisG
  */
 export async function obterAccessTokenValidoMobile(): Promise<string> {
   const cred = await lerCredenciaisGoogle();
-  if (!cred?.clientId || (!cred.accessToken && !cred.refreshToken)) {
+  const embutidas = obterCredenciaisEmbutidas();
+  const clientId = cred?.clientId?.trim() || embutidas.clientId;
+  const clientSecret = cred?.clientSecret?.trim() || embutidas.clientSecret;
+
+  if (!clientId || (!cred?.accessToken && !cred?.refreshToken)) {
     throw new Error('Conecte sua conta Google Drive primeiro.');
   }
 
@@ -281,28 +421,22 @@ export async function obterAccessTokenValidoMobile(): Promise<string> {
   }
 
   const body = new URLSearchParams({
-    client_id: cred.clientId,
+    client_id: clientId,
     refresh_token: cred.refreshToken,
     grant_type: 'refresh_token',
   });
-  if (cred.clientSecret) {
-    body.set('client_secret', cred.clientSecret);
+  if (clientSecret) {
+    body.set('client_secret', clientSecret);
   }
 
-  const resp = await fetch(GOOGLE_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-
-  const json = (await resp.json()) as {
+  const { ok, json } = await postFormUrlEncoded<{
     access_token?: string;
     expires_in?: number;
     error?: string;
     error_description?: string;
-  };
+  }>(GOOGLE_TOKEN_URL, body);
 
-  if (!resp.ok || !json.access_token) {
+  if (!ok || !json.access_token) {
     throw new Error(
       json.error_description ?? json.error ?? 'Sessão Google expirada. Reconecte.'
     );
@@ -311,6 +445,8 @@ export async function obterAccessTokenValidoMobile(): Promise<string> {
   const expiraEm = Date.now() + (json.expires_in ?? 3600) * 1000 - 60_000;
   await salvarCredenciaisGoogle({
     ...cred,
+    clientId,
+    clientSecret,
     accessToken: json.access_token,
     expiraEm,
   });
@@ -320,9 +456,10 @@ export async function obterAccessTokenValidoMobile(): Promise<string> {
 
 export async function desconectarGoogleMobile(): Promise<CredenciaisGoogleMobile | null> {
   const atual = await lerCredenciaisGoogle();
+  const embutidas = obterCredenciaisEmbutidas();
   const limpa: CredenciaisGoogleMobile = {
-    clientId: atual?.clientId ?? '',
-    clientSecret: atual?.clientSecret,
+    clientId: atual?.clientId || embutidas.clientId,
+    clientSecret: atual?.clientSecret || embutidas.clientSecret,
   };
   await salvarCredenciaisGoogle(limpa);
   return limpa;

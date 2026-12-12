@@ -116,6 +116,7 @@ const api: DelogoFinAPI = {
   resolverConflitoSync: (escolha) => invocar('delogofin:resolverConflitoSync', escolha),
   listarBackupsRemotos: () => invocar('delogofin:listarBackupsRemotos'),
   restaurarBackupRemoto: (backupId) => invocar('delogofin:restaurarBackupRemoto', backupId),
+  obterPareamentoMobile: () => invocar('delogofin:obterPareamentoMobile'),
 
   aoMudarStatusSync: (callback: (status: StatusSyncInfo) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, status: StatusSyncInfo) => {

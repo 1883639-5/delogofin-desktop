@@ -24,6 +24,7 @@ export const App: React.FC = () => {
     deviceId,
     fonteDados,
     googleConectado,
+    temCredenciaisEmbutidas,
     googleEmail,
     googleClientId,
     googleClientSecret,
@@ -38,6 +39,7 @@ export const App: React.FC = () => {
     pagarParcelaDivida,
     definirAparencia,
     conectarGoogleDrive,
+    importarCodigoPareamento,
     desconectarGoogleDrive,
     sincronizarAgora,
     alternarOcultarValores,
@@ -168,6 +170,7 @@ export const App: React.FC = () => {
         fonteDados={fonteDados}
         deviceId={deviceId}
         googleConectado={googleConectado}
+        temCredenciaisEmbutidas={temCredenciaisEmbutidas}
         googleEmail={googleEmail}
         googleClientId={googleClientId}
         googleClientSecret={googleClientSecret}
@@ -177,6 +180,7 @@ export const App: React.FC = () => {
         tema={tema}
         onFechar={() => setSheetSyncAberto(false)}
         onConectarGoogle={(id, secret) => void conectarGoogleDrive(id, secret)}
+        onImportarCodigoPareamento={(cod) => void importarCodigoPareamento(cod)}
         onDesconectarGoogle={() => void desconectarGoogleDrive()}
         onSincronizar={() => void sincronizarAgora()}
         onMudarAparencia={definirAparencia}

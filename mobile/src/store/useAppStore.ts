@@ -13,8 +13,10 @@ import {
 } from '@/servicos/armazenamento';
 import {
   concluirRedirectOAuthWebSePresente,
+  conectarComCodigoPareamento,
   desconectarGoogleMobile,
   iniciarLoginGoogleMobile,
+  obterCredenciaisEmbutidas,
 } from '@/servicos/googleAuthMobile';
 import { sincronizarMobileComDrive } from '@/servicos/googleDriveMobile';
 import type {
@@ -148,6 +150,9 @@ export function useAppStore() {
     [resumoBase, fila]
   );
 
+  const embutidas = useMemo(() => obterCredenciaisEmbutidas(), []);
+  const temCredenciaisEmbutidas = Boolean(embutidas.clientId);
+
   const googleConectado = Boolean(
     googleConfig?.refreshToken || googleConfig?.accessToken
   );
@@ -270,7 +275,7 @@ export function useAppStore() {
   );
 
   const conectarGoogleDrive = useCallback(
-    async (clientId: string, clientSecret?: string) => {
+    async (clientId?: string, clientSecret?: string) => {
       setSincronizando(true);
       setErroSync(null);
       try {
@@ -279,6 +284,24 @@ export function useAppStore() {
           setGoogleConfig(cred);
           await executarSyncComDrive(fila, deviceId);
         }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setErroSync(msg);
+        mostrarToast(msg);
+        setSincronizando(false);
+      }
+    },
+    [deviceId, executarSyncComDrive, fila, mostrarToast]
+  );
+
+  const importarCodigoPareamento = useCallback(
+    async (codigo: string) => {
+      setSincronizando(true);
+      setErroSync(null);
+      try {
+        const cred = await conectarComCodigoPareamento(codigo);
+        setGoogleConfig(cred);
+        await executarSyncComDrive(fila, deviceId);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setErroSync(msg);
@@ -323,9 +346,10 @@ export function useAppStore() {
     deviceId,
     fonteDados,
     googleConectado,
+    temCredenciaisEmbutidas,
     googleEmail: googleConfig?.email ?? null,
-    googleClientId: googleConfig?.clientId ?? '',
-    googleClientSecret: googleConfig?.clientSecret ?? '',
+    googleClientId: googleConfig?.clientId || embutidas.clientId,
+    googleClientSecret: googleConfig?.clientSecret || embutidas.clientSecret || '',
     ultimaSyncEm,
     sincronizando,
     erroSync,
@@ -338,6 +362,7 @@ export function useAppStore() {
     definirAparencia,
     salvarClientIdGoogle,
     conectarGoogleDrive,
+    importarCodigoPareamento,
     desconectarGoogleDrive,
     sincronizarAgora,
     alternarOcultarValores,

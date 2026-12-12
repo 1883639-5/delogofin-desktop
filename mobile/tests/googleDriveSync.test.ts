@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RESUMO_DEMO } from '@/dados/resumoDemo';
+import { decodificarCodigoPareamento } from '@/servicos/googleAuthMobile';
 import {
   reconciliarFilaComRemoto,
   sincronizarMobileComDrive,
@@ -131,5 +132,31 @@ describe('sincronizarMobileComDrive', () => {
     expect(filaEnviada!.itens).toHaveLength(1);
     expect(filaEnviada!.itens[0].id).toBe('offline-1');
     expect(res.filaAtualizada[0].sincronizadoDrive).toBe(true);
+  });
+});
+
+describe('decodificarCodigoPareamento (DFMOB1)', () => {
+  it('decodifica um código DFMOB1 válido gerado pelo Desktop', () => {
+    const payload = JSON.stringify({
+      clientId: '1234567890-abcdef.apps.googleusercontent.com',
+      clientSecret: 'GOCSPX-segredo123',
+      refreshToken: '1//0gRefreshTokenExemploMuitoLongo',
+      email: 'jefferson@gmail.com',
+    });
+    const b64 = Buffer.from(payload, 'utf8')
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+
+    const decodificado = decodificarCodigoPareamento(`DFMOB1:${b64}`);
+    expect(decodificado.clientId).toBe('1234567890-abcdef.apps.googleusercontent.com');
+    expect(decodificado.clientSecret).toBe('GOCSPX-segredo123');
+    expect(decodificado.refreshToken).toBe('1//0gRefreshTokenExemploMuitoLongo');
+    expect(decodificado.email).toBe('jefferson@gmail.com');
+  });
+
+  it('rejeita código sem o prefixo DFMOB1:', () => {
+    expect(() => decodificarCodigoPareamento('INVALIDO:123')).toThrow(/DFMOB1/);
   });
 });

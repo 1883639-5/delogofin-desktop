@@ -495,6 +495,36 @@ export class ServicosDelogoFin {
       listarBackupsRemotos: async () => this.sync.listarBackupsRemotos(),
       restaurarBackupRemoto: async (backupId) =>
         this.sync.restaurarBackupRemoto(backupId),
+      obterPareamentoMobile: async () => {
+        const dados = this.cofre.ler();
+        const clientId = dados.googleClientId?.trim() ?? '';
+        const clientSecret = dados.googleClientSecret?.trim() ?? '';
+        const refreshToken = dados.googleRefreshToken?.trim() ?? '';
+        const email = dados.googleEmail?.trim() ?? null;
+
+        let codigoPareamento: string | null = null;
+        if (clientId && refreshToken) {
+          const payload = JSON.stringify({
+            clientId,
+            clientSecret: clientSecret || undefined,
+            refreshToken,
+            email: email || undefined,
+          });
+          const b64 = Buffer.from(payload, 'utf8')
+            .toString('base64')
+            .replace(/\+/g, '-')
+            .replace(/\//g, '_')
+            .replace(/=+$/, '');
+          codigoPareamento = `DFMOB1:${b64}`;
+        }
+
+        return {
+          clientId,
+          clientSecret,
+          email,
+          codigoPareamento,
+        };
+      },
     };
   }
 }

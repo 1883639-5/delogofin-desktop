@@ -11,6 +11,7 @@ interface SheetSyncProps {
   fonteDados: ModoFonteDados;
   deviceId: string;
   googleConectado: boolean;
+  temCredenciaisEmbutidas: boolean;
   googleEmail: string | null;
   googleClientId: string;
   googleClientSecret: string;
@@ -19,7 +20,8 @@ interface SheetSyncProps {
   modelo: ModeloVisual;
   tema: TemaVisual;
   onFechar: () => void;
-  onConectarGoogle: (clientId: string, clientSecret?: string) => void;
+  onConectarGoogle: (clientId?: string, clientSecret?: string) => void;
+  onImportarCodigoPareamento: (codigo: string) => void;
   onDesconectarGoogle: () => void;
   onSincronizar: () => void;
   onMudarAparencia: (modelo: ModeloVisual, tema: TemaVisual) => void;
@@ -43,6 +45,7 @@ export const SheetSync: React.FC<SheetSyncProps> = ({
   fonteDados,
   deviceId,
   googleConectado,
+  temCredenciaisEmbutidas,
   googleEmail,
   googleClientId,
   googleClientSecret,
@@ -52,12 +55,15 @@ export const SheetSync: React.FC<SheetSyncProps> = ({
   tema,
   onFechar,
   onConectarGoogle,
+  onImportarCodigoPareamento,
   onDesconectarGoogle,
   onSincronizar,
   onMudarAparencia,
 }) => {
   const [clientIdInput, setClientIdInput] = useState(googleClientId);
   const [clientSecretInput, setClientSecretInput] = useState(googleClientSecret);
+  const [codigoPareamento, setCodigoPareamento] = useState('');
+  const [mostrarOpcoesManuais, setMostrarOpcoesManuais] = useState(false);
 
   useEffect(() => {
     setClientIdInput(googleClientId);
@@ -67,16 +73,23 @@ export const SheetSync: React.FC<SheetSyncProps> = ({
     setClientSecretInput(googleClientSecret);
   }, [googleClientSecret]);
 
-  const handleConectar = (e: React.FormEvent) => {
+  const handleConectarManual = (e: React.FormEvent) => {
     e.preventDefault();
     onConectarGoogle(clientIdInput, clientSecretInput);
+  };
+
+  const handleConectarCodigo = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!codigoPareamento.trim()) return;
+    onImportarCodigoPareamento(codigoPareamento.trim());
+    setCodigoPareamento('');
   };
 
   return (
     <BottomSheet aberto={aberto} onFechar={onFechar}>
       <h3>Sincronização Google Drive</h3>
       <p className="sheet-sub">
-        Usuário único · Pasta <strong>DelogoFin/</strong> · Sem Supabase
+        Usuário único · Pasta <strong>DelogoFin/</strong> · Login único permanente
       </p>
 
       {erroSync && (
@@ -96,39 +109,117 @@ export const SheetSync: React.FC<SheetSyncProps> = ({
       )}
 
       {!googleConectado ? (
-        <form onSubmit={handleConectar}>
-          <div className="field">
-            <label htmlFor="sync-client-id">Google Cloud Client ID</label>
-            <input
-              id="sync-client-id"
-              type="text"
-              placeholder="123456789-xxxx.apps.googleusercontent.com"
-              value={clientIdInput}
-              onChange={(e) => setClientIdInput(e.target.value)}
-              required
-            />
-          </div>
+        <>
+          {temCredenciaisEmbutidas && !mostrarOpcoesManuais ? (
+            <div>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={sincronizando}
+                onClick={() => onConectarGoogle()}
+              >
+                {sincronizando ? 'Conectando...' : 'Entrar com Google Drive'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMostrarOpcoesManuais(true)}
+                style={{
+                  width: '100%',
+                  marginTop: 10,
+                  padding: 8,
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--muted)',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Usar Código Rápido do PC ou editar Client ID
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <form
+                onSubmit={handleConectarCodigo}
+                className="m-sub"
+                style={{ padding: 12 }}
+              >
+                <div style={{ fontSize: 12.5, fontWeight: 800, marginBottom: 4 }}>
+                  Conexão direta com o PC (sem navegador)
+                </div>
+                <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
+                  No DelogoFin Desktop, vá em <strong>Configurações → Google Drive</strong>, copie o{' '}
+                  <strong>Código Rápido p/ o Celular</strong> e cole abaixo:
+                </p>
+                <div className="field" style={{ marginBottom: 8 }}>
+                  <input
+                    type="text"
+                    placeholder="DFMOB1:..."
+                    value={codigoPareamento}
+                    onChange={(e) => setCodigoPareamento(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={sincronizando || !codigoPareamento.trim()}
+                >
+                  {sincronizando ? 'Conectando...' : 'Conectar pelo Código do PC'}
+                </button>
+              </form>
 
-          <div className="field">
-            <label htmlFor="sync-client-secret">Client Secret</label>
-            <input
-              id="sync-client-secret"
-              type="password"
-              placeholder="Cole o mesmo Client Secret do Desktop"
-              value={clientSecretInput}
-              onChange={(e) => setClientSecretInput(e.target.value)}
-            />
-          </div>
+              <form onSubmit={handleConectarManual}>
+                <div className="field">
+                  <label htmlFor="sync-client-id">Google Cloud Client ID</label>
+                  <input
+                    id="sync-client-id"
+                    type="text"
+                    placeholder="123456789-xxxx.apps.googleusercontent.com"
+                    value={clientIdInput}
+                    onChange={(e) => setClientIdInput(e.target.value)}
+                    required
+                  />
+                </div>
 
-          <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 10 }}>
-            Use exatamente o mesmo <strong>Client ID</strong> e <strong>Client Secret</strong> de{' '}
-            <strong>Configurações → Google Drive</strong> no DelogoFin Desktop (login local automático, sem precisar criar outra credencial).
-          </p>
+                <div className="field">
+                  <label htmlFor="sync-client-secret">Client Secret</label>
+                  <input
+                    id="sync-client-secret"
+                    type="password"
+                    placeholder="GOCSPX-..."
+                    value={clientSecretInput}
+                    onChange={(e) => setClientSecretInput(e.target.value)}
+                  />
+                </div>
 
-          <button type="submit" className="btn-primary" disabled={sincronizando}>
-            {sincronizando ? 'Conectando...' : 'Conectar com Google Drive'}
-          </button>
-        </form>
+                <button type="submit" className="btn-primary" disabled={sincronizando}>
+                  {sincronizando ? 'Conectando...' : 'Entrar com Google Drive'}
+                </button>
+
+                {temCredenciaisEmbutidas && (
+                  <button
+                    type="button"
+                    onClick={() => setMostrarOpcoesManuais(false)}
+                    style={{
+                      width: '100%',
+                      marginTop: 8,
+                      padding: 6,
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--muted)',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Voltar ao login de 1 toque
+                  </button>
+                )}
+              </form>
+            </div>
+          )}
+        </>
       ) : (
         <>
           <div className="m-sub" style={{ padding: 12, marginBottom: 12 }}>

@@ -103,6 +103,7 @@ public class MainActivity extends BridgeActivity {
 export function gerarOAuthLoopbackPluginJava() {
   return `package ${PACKAGE_ID};
 
+import android.content.Intent;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -176,12 +177,14 @@ public class OAuthLoopbackPlugin extends Plugin {
                         }
 
                         String html = "<!DOCTYPE html><html lang=\\"pt-BR\\"><head><meta charset=\\"utf-8\\">"
-                            + "<meta http-equiv=\\"refresh\\" content=\\"0;url=${PACKAGE_ID}://oauth-done\\">"
+                            + "<meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\">"
                             + "<title>DelogoFin</title></head>"
-                            + "<body style=\\"font-family:sans-serif;text-align:center;padding:32px;background:#0c1216;color:#f1f6f4;\\">"
-                            + "<h2>Google Drive conectado!</h2>"
-                            + "<p>Retornando para o DelogoFin...</p>"
-                            + "<script>window.location.href='${PACKAGE_ID}://oauth-done';</script>"
+                            + "<body style=\\"font-family:sans-serif;text-align:center;padding:36px 20px;background:#0c1216;color:#f1f6f4;\\">"
+                            + "<h2 style=\\"margin-bottom:8px;\\">Google Drive conectado!</h2>"
+                            + "<p style=\\"color:#8ea19b;margin-bottom:24px;\\">Retornando automaticamente para o DelogoFin...</p>"
+                            + "<a href=\\"intent://oauth-done#Intent;scheme=${PACKAGE_ID};package=${PACKAGE_ID};end\\" "
+                            + "style=\\"display:inline-block;padding:14px 24px;border-radius:14px;background:#1f8a6e;color:#fff;text-decoration:none;font-weight:bold;\\">"
+                            + "Voltar para o DelogoFin</a>"
                             + "</body></html>";
 
                         byte[] bodyBytes = html.getBytes(StandardCharsets.UTF_8);
@@ -194,6 +197,21 @@ public class OAuthLoopbackPlugin extends Plugin {
                         out.write(headers.getBytes(StandardCharsets.UTF_8));
                         out.write(bodyBytes);
                         out.flush();
+
+                        if (getActivity() != null) {
+                            getActivity().runOnUiThread(() -> {
+                                try {
+                                    Intent bringToFront = new Intent(getContext(), MainActivity.class);
+                                    bringToFront.addFlags(
+                                        Intent.FLAG_ACTIVITY_NEW_TASK |
+                                        Intent.FLAG_ACTIVITY_CLEAR_TOP |
+                                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                    );
+                                    getActivity().startActivity(bringToFront);
+                                } catch (Exception ignored) {
+                                }
+                            });
+                        }
 
                         JSObject ret = new JSObject();
                         ret.put("url", "http://127.0.0.1:" + currentPort + reqPath);
