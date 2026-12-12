@@ -1,16 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { BottomNav } from '@/componentes/BottomNav';
 import { SheetLancamento } from '@/componentes/SheetLancamento';
 import { SheetSync } from '@/componentes/SheetSync';
 import { TopBar } from '@/componentes/TopBar';
+import { interpretarDeepLinkWidget } from '@/dominio/formatacao';
 import { useAppStore } from '@/store/useAppStore';
 import { CalendarioTab } from '@/telas/CalendarioTab';
 import { ExtratoTab } from '@/telas/ExtratoTab';
 import { InicioTab } from '@/telas/InicioTab';
 import { MetasTab } from '@/telas/MetasTab';
-import type { AbaMobile } from '@/tipos/sync';
+import type { AbaMobile, TipoNovoLancamento } from '@/tipos/sync';
 
 export const App: React.FC = () => {
   const {
@@ -28,6 +30,7 @@ export const App: React.FC = () => {
     ultimaSyncEm,
     sincronizando,
     erroSync,
+    ocultarValores,
     toast,
     adicionarLancamento,
     confirmarLancamento,
@@ -37,11 +40,22 @@ export const App: React.FC = () => {
     conectarGoogleDrive,
     desconectarGoogleDrive,
     sincronizarAgora,
+    alternarOcultarValores,
   } = useAppStore();
 
   const [abaAtiva, setAbaAtiva] = useState<AbaMobile>('inicio');
   const [sheetNovoAberto, setSheetNovoAberto] = useState(false);
+  const [tipoLancamentoInicial, setTipoLancamentoInicial] =
+    useState<TipoNovoLancamento>('despesa');
+  const [chaveAberturaSheet, setChaveAberturaSheet] = useState(0);
   const [sheetSyncAberto, setSheetSyncAberto] = useState(false);
+
+  const abrirSheetLancamento = useCallback((tipo: TipoNovoLancamento = 'despesa') => {
+    setTipoLancamentoInicial(tipo);
+    setChaveAberturaSheet((c) => c + 1);
+    setSheetSyncAberto(false);
+    setSheetNovoAberto(true);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -54,6 +68,31 @@ export const App: React.FC = () => {
       }).catch(() => undefined);
     }
   }, [modelo, tema]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    void CapacitorApp.getLaunchUrl()
+      .then((res) => {
+        if (!res?.url) return;
+        const tipoWidget = interpretarDeepLinkWidget(res.url);
+        if (tipoWidget) {
+          abrirSheetLancamento(tipoWidget);
+        }
+      })
+      .catch(() => undefined);
+
+    const handle = CapacitorApp.addListener('appUrlOpen', (evento) => {
+      const tipoWidget = interpretarDeepLinkWidget(evento.url);
+      if (tipoWidget) {
+        abrirSheetLancamento(tipoWidget);
+      }
+    });
+
+    return () => {
+      void handle.then((h) => h.remove()).catch(() => undefined);
+    };
+  }, [abrirSheetLancamento]);
 
   return (
     <div className="app-shell">
@@ -68,6 +107,8 @@ export const App: React.FC = () => {
         qtdOffline={qtdOffline}
         googleConectado={googleConectado}
         sincronizando={sincronizando}
+        ocultarValores={ocultarValores}
+        onAlternarOcultarValores={alternarOcultarValores}
         onAbrirSync={() => setSheetSyncAberto(true)}
       />
 
@@ -75,6 +116,7 @@ export const App: React.FC = () => {
         {abaAtiva === 'inicio' && (
           <InicioTab
             resumo={resumoEfetivo}
+            ocultarValores={ocultarValores}
             onConfirmarLancamento={confirmarLancamento}
             onIrParaAba={setAbaAtiva}
           />
@@ -83,6 +125,7 @@ export const App: React.FC = () => {
         {abaAtiva === 'calendario' && (
           <CalendarioTab
             resumo={resumoEfetivo}
+            ocultarValores={ocultarValores}
             onConfirmarLancamento={confirmarLancamento}
           />
         )}
@@ -90,22 +133,27 @@ export const App: React.FC = () => {
         {abaAtiva === 'metas' && (
           <MetasTab
             resumo={resumoEfetivo}
+            ocultarValores={ocultarValores}
             onAportarMeta={aportarMeta}
             onPagarParcelaDivida={pagarParcelaDivida}
           />
         )}
 
-        {abaAtiva === 'extrato' && <ExtratoTab resumo={resumoEfetivo} />}
+        {abaAtiva === 'extrato' && (
+          <ExtratoTab resumo={resumoEfetivo} ocultarValores={ocultarValores} />
+        )}
       </main>
 
       <BottomNav
         abaAtiva={abaAtiva}
         onSelecionarAba={setAbaAtiva}
-        onAbrirNovo={() => setSheetNovoAberto(true)}
+        onAbrirNovo={() => abrirSheetLancamento('despesa')}
       />
 
       <SheetLancamento
         aberto={sheetNovoAberto}
+        tipoInicial={tipoLancamentoInicial}
+        chaveAbertura={chaveAberturaSheet}
         resumo={resumoEfetivo}
         onFechar={() => setSheetNovoAberto(false)}
         onSalvar={adicionarLancamento}

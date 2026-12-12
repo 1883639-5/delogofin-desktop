@@ -53,10 +53,9 @@ Para as Etapas 2 (leitura de faturas PDF) e 3 (Consultor de IA rígido e plano d
 
 ## Parte 4 — Conectar o DelogoFin Mobile (Android `.apk`)
 
-O aplicativo Android usa **exatamente o mesmo projeto do Google Cloud** e a mesma pasta `DelogoFin/` no seu Google Drive pessoal (`resumo-mobile.json` gerado pelo Desktop e `fila-mobile.json` gravada pelo Mobile).
+O aplicativo Android usa **exatamente as mesmas credenciais** do DelogoFin Desktop e a mesma pasta `DelogoFin/` no seu Google Drive pessoal (`resumo-mobile.json` gerado pelo Desktop e `fila-mobile.json` gravada pelo Mobile).
 
-1. No [Google Cloud Console](https://console.cloud.google.com/) do seu projeto `DelogoFin-Pessoal`, confirme que o seu e-mail do Gmail está listado em **Público-alvo → Usuários de teste**.
-2. Em **Clientes (Credenciais) → Criar credencial → ID do cliente OAuth**, crie/utilize o cliente OAuth para o fluxo PKCE com redirect `com.delogofin.mobile:/oauth2redirect`.
-3. No **DelogoFin Desktop**, faça uma sincronização com o Google Drive para publicar o arquivo inicial `DelogoFin/resumo-mobile.json`.
-4. No **DelogoFin Mobile**, toque na pílula no topo direito (**Conectar** / **Drive OK**), cole o **Client ID** e toque em **Conectar com Google Drive**.
-5. A partir daí, lançamentos, baixas (*Pagar agora* / *Recebido*), aportes em metas e pagamentos de parcelas feitos no celular ficam salvos offline na fila local e são aplicados no Desktop na próxima sincronização.
+1. No [Google Cloud Console](https://console.cloud.google.com/) do seu projeto `DelogoFin-Pessoal`, confirme apenas que o seu e-mail do Gmail está listado em **Público-alvo → Usuários de teste**.
+2. No **DelogoFin Desktop**, sincronize com o Google Drive para gerar o `DelogoFin/resumo-mobile.json` inicial.
+3. No **DelogoFin Mobile**, toque na pílula **Conectar** no topo direito, cole o **mesmo Client ID e Client Secret** já usados no Desktop (**Configurações → Google Drive**) e toque em **Conectar com Google Drive**.
+4. Autorize no navegador e clique em **Sincronizar com Google Drive agora**. A partir daí, lançamentos, baixas (*Pagar agora* / *Recebido*), aportes e pagamentos pelo celular ficam salvos offline e são aplicados no Desktop na próxima sincronização.

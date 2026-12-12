@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { filtrarEventosCalendario } from '@/dominio/filaOtimista';
 import {
   deslocarMes,
-  formatarBRL,
+  formatarBRLVisivel,
   formatarDataExtensoDia,
   formatarMesAno,
   obterGradeCalendario,
@@ -11,6 +11,7 @@ import type { LancamentoMobile, ResumoMobile } from '@/tipos/sync';
 
 interface CalendarioTabProps {
   resumo: ResumoMobile;
+  ocultarValores: boolean;
   onConfirmarLancamento: (lancamentoId: string, titulo?: string) => void;
 }
 
@@ -23,8 +24,10 @@ function tipoPonto(l: LancamentoMobile): 'd' | 'r' | 'c' | 't' {
 
 export const CalendarioTab: React.FC<CalendarioTabProps> = ({
   resumo,
+  ocultarValores,
   onConfirmarLancamento,
 }) => {
+  const brl = (v: number) => formatarBRLVisivel(v, ocultarValores);
   const [mesAtivo, setMesAtivo] = useState<string>(resumo.mesReferencia);
   const [diaSelecionado, setDiaSelecionado] = useState<string>(resumo.hoje);
 
@@ -115,15 +118,15 @@ export const CalendarioTab: React.FC<CalendarioTabProps> = ({
       <div className="summary-chips">
         <div className="s-chip danger">
           <small>A pagar</small>
-          <strong className="num">{formatarBRL(resumoMes.aPagar)}</strong>
+          <strong className="num">{brl(resumoMes.aPagar)}</strong>
         </div>
         <div className="s-chip success">
           <small>A receber</small>
-          <strong className="num">{formatarBRL(resumoMes.aReceber)}</strong>
+          <strong className="num">{brl(resumoMes.aReceber)}</strong>
         </div>
         <div className="s-chip card-c">
           <small>Cartão</small>
-          <strong className="num">{formatarBRL(resumoMes.cartao)}</strong>
+          <strong className="num">{brl(resumoMes.cartao)}</strong>
         </div>
       </div>
 
@@ -219,8 +222,8 @@ export const CalendarioTab: React.FC<CalendarioTabProps> = ({
 
                 <div className="ev-right">
                   <span className={`ev-val num ${cls}`}>
-                    {sinal}
-                    {formatarBRL(ev.valor)}
+                    {ocultarValores ? '' : sinal}
+                    {brl(ev.valor)}
                   </span>
 
                   {ev.status === 'previsto' && !ev.cartaoId ? (

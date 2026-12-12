@@ -20,6 +20,7 @@ const CHAVES = {
   googleConfig: 'delogofin_mobile_google_v1',
   ultimaSyncEm: 'delogofin_mobile_ultima_sync_v1',
   oauthPendente: 'delogofin_mobile_oauth_pendente_v1',
+  ocultarValores: 'delogofin_mobile_ocultar_valores_v1',
 } as const;
 
 async function lerBruto(chave: string): Promise<string | null> {
@@ -67,6 +68,7 @@ export interface EstadoPersistido {
   fonteDados: ModoFonteDados;
   googleConfig: CredenciaisGoogleMobile | null;
   ultimaSyncEm: string | null;
+  ocultarValores: boolean;
 }
 
 export async function carregarEstadoPersistido(): Promise<EstadoPersistido> {
@@ -79,6 +81,7 @@ export async function carregarEstadoPersistido(): Promise<EstadoPersistido> {
     fonteRaw,
     googleRaw,
     ultimaSyncRaw,
+    ocultarRaw,
   ] = await Promise.all([
     lerBruto(CHAVES.resumoCache),
     lerBruto(CHAVES.filaPendente),
@@ -88,6 +91,7 @@ export async function carregarEstadoPersistido(): Promise<EstadoPersistido> {
     lerBruto(CHAVES.fonteDados),
     lerBruto(CHAVES.googleConfig),
     lerBruto(CHAVES.ultimaSyncEm),
+    lerBruto(CHAVES.ocultarValores),
   ]);
 
   let resumoCache: ResumoMobile | null = null;
@@ -133,6 +137,7 @@ export async function carregarEstadoPersistido(): Promise<EstadoPersistido> {
     fonteDados: fonteRaw === 'drive' ? 'drive' : 'demo',
     googleConfig,
     ultimaSyncEm: ultimaSyncRaw || null,
+    ocultarValores: ocultarRaw === '1',
   };
 }
 
@@ -160,6 +165,10 @@ export async function salvarFonteDados(fonte: ModoFonteDados): Promise<void> {
 
 export async function salvarUltimaSyncEm(iso: string): Promise<void> {
   await gravarBruto(CHAVES.ultimaSyncEm, iso);
+}
+
+export async function salvarOcultarValores(ocultar: boolean): Promise<void> {
+  await gravarBruto(CHAVES.ocultarValores, ocultar ? '1' : '0');
 }
 
 export async function lerCredenciaisGoogle(): Promise<CredenciaisGoogleMobile | null> {

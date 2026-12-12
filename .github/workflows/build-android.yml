@@ -50,7 +50,7 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-          node scripts/configurar-android-oauth.mjs
+          node scripts/configurar-android-nativo.mjs
 
       - name: Compilar APK Debug
         working-directory: mobile/android

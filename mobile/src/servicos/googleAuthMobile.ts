@@ -1,6 +1,5 @@
-import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   lerCredenciaisGoogle,
   lerOAuthPendente,
@@ -8,6 +7,14 @@ import {
   salvarOAuthPendente,
 } from '@/servicos/armazenamento';
 import type { CredenciaisGoogleMobile } from '@/tipos/sync';
+
+interface OAuthLoopbackPluginInterface {
+  startServer(): Promise<{ port: number; redirectUri: string }>;
+  waitForCallback(): Promise<{ url: string }>;
+  stopServer(): Promise<void>;
+}
+
+const OAuthLoopback = registerPlugin<OAuthLoopbackPluginInterface>('OAuthLoopback');
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -128,7 +135,8 @@ async function trocarCodigoPorTokens(params: {
 
 /**
  * Inicia o fluxo OAuth 2.0 PKCE.
- * - No Android nativo: abre Custom Tabs via `@capacitor/browser` e aguarda `appUrlOpen`.
+ * - No Android nativo: abre servidor loopback `127.0.0.1` via plugin `OAuthLoopback`,
+ *   reutilizando o mesmo Client ID + Client Secret de App para Computador do Desktop.
  * - No navegador web: redireciona a página para o Google e conclui no retorno via `concluirRedirectOAuthWebSePresente()`.
  */
 export async function iniciarLoginGoogleMobile(
@@ -143,7 +151,6 @@ export async function iniciarLoginGoogleMobile(
 
   const { verifier, challenge } = await gerarPkce();
   const state = gerarState();
-  const redirectUri = obterRedirectUriMobile();
 
   await salvarCredenciaisGoogle({
     ...(await lerCredenciaisGoogle()),
@@ -151,6 +158,33 @@ export async function iniciarLoginGoogleMobile(
     clientSecret,
   });
 
+  if (!Capacitor.isNativePlatform()) {
+    const redirectUri = obterRedirectUriMobile();
+    const authParams = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: SCOPES,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      state,
+      access_type: 'offline',
+      prompt: 'consent',
+    });
+    const authUrl = `${GOOGLE_AUTH_URL}?${authParams.toString()}`;
+
+    await salvarOAuthPendente({
+      verifier,
+      state,
+      redirectUri,
+      clientId,
+      clientSecret,
+    });
+    window.location.assign(authUrl);
+    return null;
+  }
+
+  const { redirectUri } = await OAuthLoopback.startServer();
   const authParams = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
@@ -164,84 +198,34 @@ export async function iniciarLoginGoogleMobile(
   });
   const authUrl = `${GOOGLE_AUTH_URL}?${authParams.toString()}`;
 
-  if (!Capacitor.isNativePlatform()) {
-    await salvarOAuthPendente({
-      verifier,
-      state,
-      redirectUri,
+  try {
+    const esperaCallback = OAuthLoopback.waitForCallback();
+    await Browser.open({ url: authUrl });
+    const { url } = await esperaCallback;
+
+    const parsed = new URL(url);
+    const erro = parsed.searchParams.get('error');
+    const code = parsed.searchParams.get('code');
+    const retState = parsed.searchParams.get('state');
+
+    if (erro) {
+      throw new Error(`Login cancelado no Google: ${erro}`);
+    }
+    if (!code || retState !== state) {
+      throw new Error('Retorno OAuth inválido (state divergente).');
+    }
+
+    return await trocarCodigoPorTokens({
+      code,
       clientId,
       clientSecret,
+      redirectUri,
+      verifier,
     });
-    window.location.assign(authUrl);
-    return null;
+  } finally {
+    await Browser.close().catch(() => undefined);
+    await OAuthLoopback.stopServer().catch(() => undefined);
   }
-
-  return new Promise<CredenciaisGoogleMobile>((resolve, reject) => {
-    let concluido = false;
-    let listenerHandle: { remove: () => Promise<void> } | null = null;
-
-    const limpar = async () => {
-      if (listenerHandle) {
-        await listenerHandle.remove();
-        listenerHandle = null;
-      }
-      await Browser.close().catch(() => undefined);
-    };
-
-    const timeout = window.setTimeout(() => {
-      if (!concluido) {
-        concluido = true;
-        void limpar();
-        reject(new Error('Tempo esgotado aguardando login com o Google.'));
-      }
-    }, 180_000);
-
-    void App.addListener('appUrlOpen', async (evento) => {
-      if (concluido) return;
-      if (!evento.url.startsWith(REDIRECT_URI_ANDROID)) return;
-
-      concluido = true;
-      window.clearTimeout(timeout);
-      await limpar();
-
-      try {
-        const parsed = new URL(evento.url);
-        const erro = parsed.searchParams.get('error');
-        const code = parsed.searchParams.get('code');
-        const retState = parsed.searchParams.get('state');
-
-        if (erro) {
-          reject(new Error(`Login cancelado no Google: ${erro}`));
-          return;
-        }
-        if (!code || retState !== state) {
-          reject(new Error('Retorno OAuth inválido (state divergente).'));
-          return;
-        }
-
-        const cred = await trocarCodigoPorTokens({
-          code,
-          clientId,
-          clientSecret,
-          redirectUri,
-          verifier,
-        });
-        resolve(cred);
-      } catch (err) {
-        reject(err instanceof Error ? err : new Error(String(err)));
-      }
-    }).then((handle) => {
-      listenerHandle = handle;
-      return Browser.open({ url: authUrl });
-    }).catch((err) => {
-      if (!concluido) {
-        concluido = true;
-        window.clearTimeout(timeout);
-        void limpar();
-        reject(err instanceof Error ? err : new Error(String(err)));
-      }
-    });
-  });
 }
 
 /**

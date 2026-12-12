@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BottomSheet } from '@/componentes/BottomSheet';
-import { formatarBRL, parseCentavos } from '@/dominio/formatacao';
+import { formatarBRL, obterHojeLocalISO, parseCentavos } from '@/dominio/formatacao';
 import type {
   DadosNovoLancamentoFila,
   ResumoMobile,
@@ -10,6 +10,8 @@ import type {
 
 interface SheetLancamentoProps {
   aberto: boolean;
+  tipoInicial?: TipoNovoLancamento;
+  chaveAbertura?: number;
   resumo: ResumoMobile;
   onFechar: () => void;
   onSalvar: (dados: DadosNovoLancamentoFila) => void;
@@ -24,14 +26,16 @@ const TIPOS: Array<{ id: TipoNovoLancamento; label: string }> = [
 
 export const SheetLancamento: React.FC<SheetLancamentoProps> = ({
   aberto,
+  tipoInicial = 'despesa',
+  chaveAbertura = 0,
   resumo,
   onFechar,
   onSalvar,
 }) => {
-  const [tipo, setTipo] = useState<TipoNovoLancamento>('despesa');
+  const [tipo, setTipo] = useState<TipoNovoLancamento>(tipoInicial);
   const [descricao, setDescricao] = useState('');
   const [valorTexto, setValorTexto] = useState('');
-  const [data, setData] = useState(resumo.hoje);
+  const [data, setData] = useState(obterHojeLocalISO);
   const [contaId, setContaId] = useState(resumo.contas[0]?.id ?? '');
   const [contaDestinoId, setContaDestinoId] = useState(
     resumo.contas[1]?.id ?? resumo.contas[0]?.id ?? ''
@@ -40,6 +44,23 @@ export const SheetLancamento: React.FC<SheetLancamentoProps> = ({
   const [parcelas, setParcelas] = useState(1);
   const [status, setStatus] = useState<StatusLancamentoMobile>('confirmado');
   const [categoriaId, setCategoriaId] = useState<string>('');
+
+  useEffect(() => {
+    if (!aberto) return;
+    setTipo(tipoInicial);
+    setData(obterHojeLocalISO());
+    setParcelas(1);
+    setStatus('confirmado');
+    if (!contaId && resumo.contas[0]?.id) {
+      setContaId(resumo.contas[0].id);
+    }
+    if (!contaDestinoId && (resumo.contas[1]?.id ?? resumo.contas[0]?.id)) {
+      setContaDestinoId(resumo.contas[1]?.id ?? resumo.contas[0]?.id ?? '');
+    }
+    if (!cartaoId && resumo.cartoes[0]?.id) {
+      setCartaoId(resumo.cartoes[0].id);
+    }
+  }, [aberto, chaveAbertura, tipoInicial, resumo.contas, resumo.cartoes, contaId, contaDestinoId, cartaoId]);
 
   const categoriasFiltradas = useMemo(() => {
     const alvoTipo = tipo === 'receita' ? 'receita' : 'despesa';

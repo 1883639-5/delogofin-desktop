@@ -6,6 +6,7 @@ import {
   salvarCredenciaisGoogle,
   salvarFilaPendente,
   salvarFonteDados,
+  salvarOcultarValores,
   salvarPreferenciaAparencia,
   salvarResumoCache,
   salvarUltimaSyncEm,
@@ -42,6 +43,7 @@ export function useAppStore() {
   const [ultimaSyncEm, setUltimaSyncEm] = useState<string | null>(null);
   const [sincronizando, setSincronizando] = useState(false);
   const [erroSync, setErroSync] = useState<string | null>(null);
+  const [ocultarValores, setOcultarValores] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -125,6 +127,7 @@ export function useAppStore() {
       setFonteDados(estado.fonteDados);
       setGoogleConfig(oauthCred ?? estado.googleConfig);
       setUltimaSyncEm(estado.ultimaSyncEm);
+      setOcultarValores(estado.ocultarValores);
       setCarregado(true);
 
       if (oauthErro) {
@@ -301,6 +304,14 @@ export function useAppStore() {
     await executarSyncComDrive(fila, deviceId);
   }, [deviceId, executarSyncComDrive, fila, googleConectado, mostrarToast]);
 
+  const alternarOcultarValores = useCallback(() => {
+    setOcultarValores((anterior) => {
+      const proximo = !anterior;
+      void salvarOcultarValores(proximo);
+      return proximo;
+    });
+  }, []);
+
   return {
     carregado,
     resumoEfetivo,
@@ -318,6 +329,7 @@ export function useAppStore() {
     ultimaSyncEm,
     sincronizando,
     erroSync,
+    ocultarValores,
     toast,
     adicionarLancamento,
     confirmarLancamento,
@@ -328,6 +340,7 @@ export function useAppStore() {
     conectarGoogleDrive,
     desconectarGoogleDrive,
     sincronizarAgora,
+    alternarOcultarValores,
     mostrarToast,
   };
 }

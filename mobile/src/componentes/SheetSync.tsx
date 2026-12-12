@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { BottomSheet } from '@/componentes/BottomSheet';
-import { REDIRECT_URI_ANDROID } from '@/servicos/googleAuthMobile';
 import type { ModeloVisual, ModoFonteDados, TemaVisual } from '@/tipos/sync';
 
 interface SheetSyncProps {
@@ -111,18 +110,19 @@ export const SheetSync: React.FC<SheetSyncProps> = ({
           </div>
 
           <div className="field">
-            <label htmlFor="sync-client-secret">Client Secret (opcional)</label>
+            <label htmlFor="sync-client-secret">Client Secret</label>
             <input
               id="sync-client-secret"
               type="password"
-              placeholder="Obrigatório apenas se o cliente OAuth exigir"
+              placeholder="Cole o mesmo Client Secret do Desktop"
               value={clientSecretInput}
               onChange={(e) => setClientSecretInput(e.target.value)}
             />
           </div>
 
           <p style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 10 }}>
-            Redirect Android: <code>{REDIRECT_URI_ANDROID}</code>
+            Use exatamente o mesmo <strong>Client ID</strong> e <strong>Client Secret</strong> de{' '}
+            <strong>Configurações → Google Drive</strong> no DelogoFin Desktop (login local automático, sem precisar criar outra credencial).
           </p>
 
           <button type="submit" className="btn-primary" disabled={sincronizando}>

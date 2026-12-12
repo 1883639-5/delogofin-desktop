@@ -1,7 +1,7 @@
 import React from 'react';
 import {
-  formatarBRL,
-  formatarBRLCompacto,
+  formatarBRLCompactoVisivel,
+  formatarBRLVisivel,
   formatarDiaMes,
   obterCorBanco,
   obterSiglaBanco,
@@ -10,6 +10,7 @@ import type { AbaMobile, LancamentoMobile, ResumoMobile } from '@/tipos/sync';
 
 interface InicioTabProps {
   resumo: ResumoMobile;
+  ocultarValores: boolean;
   onConfirmarLancamento: (lancamentoId: string, titulo?: string) => void;
   onIrParaAba: (aba: AbaMobile) => void;
 }
@@ -23,9 +24,12 @@ function tipoClasseLancamento(l: LancamentoMobile): 'd' | 'r' | 'c' | 't' {
 
 export const InicioTab: React.FC<InicioTabProps> = ({
   resumo,
+  ocultarValores,
   onConfirmarLancamento,
   onIrParaAba,
 }) => {
+  const brl = (v: number) => formatarBRLVisivel(v, ocultarValores);
+  const brlCompacto = (v: number) => formatarBRLCompactoVisivel(v, ocultarValores);
   const { termometro, contas, cartoes, alertas, lancamentos } = resumo;
   const pctTotal =
     termometro.renda > 0
@@ -54,12 +58,12 @@ export const InicioTab: React.FC<InicioTabProps> = ({
               {contas.length} {contas.length === 1 ? 'conta' : 'contas'}
             </span>
           </div>
-          <div className="hero-valor num">{formatarBRL(resumo.saldoDisponivel)}</div>
+          <div className="hero-valor num">{brl(resumo.saldoDisponivel)}</div>
           <div className="hero-foot">
             <span>Sobra prevista no mês</span>
             <strong className="num">
-              {termometro.sobra >= 0 ? '+' : ''}
-              {formatarBRL(termometro.sobra)}
+              {!ocultarValores && termometro.sobra >= 0 ? '+' : ''}
+              {brl(termometro.sobra)}
             </strong>
           </div>
         </div>
@@ -95,16 +99,16 @@ export const InicioTab: React.FC<InicioTabProps> = ({
         <div className="term-grid">
           <div>
             <small>Entradas</small>
-            <strong className="num">{formatarBRLCompacto(termometro.renda)}</strong>
+            <strong className="num">{brlCompacto(termometro.renda)}</strong>
           </div>
           <div>
             <small>Faturas</small>
-            <strong className="num">{formatarBRLCompacto(termometro.faturas)}</strong>
+            <strong className="num">{brlCompacto(termometro.faturas)}</strong>
           </div>
           <div>
             <small>Fixas+Var</small>
             <strong className="num">
-              {formatarBRLCompacto(termometro.fixas + termometro.variaveis)}
+              {brlCompacto(termometro.fixas + termometro.variaveis)}
             </strong>
           </div>
         </div>
@@ -133,7 +137,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
                 <div className="alerta-info">
                   <strong>{alerta.titulo}</strong>
                   <small>
-                    {labelPrazo} · {formatarBRL(alerta.valor)}
+                    {labelPrazo} · {brl(alerta.valor)}
                   </small>
                 </div>
                 <button
@@ -174,7 +178,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
               </span>
             </div>
             <div className="acc-name">{conta.nome}</div>
-            <div className="acc-val num">{formatarBRL(conta.saldoConfirmado)}</div>
+            <div className="acc-val num">{brl(conta.saldoConfirmado)}</div>
           </div>
         ))}
 
@@ -193,7 +197,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
             </div>
             <div className="acc-name">{cartao.nome}</div>
             <div className="acc-val num" style={{ color: 'var(--card-color)' }}>
-              {formatarBRL(cartao.faturaAtualValor)}
+              {brl(cartao.faturaAtualValor)}
             </div>
             <div className="card-limit-bar">
               <div
@@ -235,8 +239,8 @@ export const InicioTab: React.FC<InicioTabProps> = ({
               </div>
               <div className="ev-right">
                 <span className={`ev-val num ${cls}`}>
-                  {sinal}
-                  {formatarBRL(lanc.valor)}
+                  {ocultarValores ? '' : sinal}
+                  {brl(lanc.valor)}
                 </span>
                 <span
                   className={`status-tag ${lanc.status === 'previsto' ? 'previsto' : ''}`}

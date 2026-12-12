@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { RESUMO_DEMO } from '@/dados/resumoDemo';
 import { aplicarFilaOtimista, filtrarEventosCalendario } from '@/dominio/filaOtimista';
-import { formatarBRL, parseCentavos } from '@/dominio/formatacao';
+import {
+  MASCARA_VALOR,
+  formatarBRL,
+  formatarBRLCompactoVisivel,
+  formatarBRLVisivel,
+  interpretarDeepLinkWidget,
+  parseCentavos,
+} from '@/dominio/formatacao';
 import type { ItemFilaMobile } from '@/tipos/sync';
 
 describe('filtrarEventosCalendario — regra v1.4.0', () => {
@@ -177,5 +184,20 @@ describe('formatacao helpers', () => {
     expect(parseCentavos('R$ 45.00')).toBe(4500);
     expect(parseCentavos('-10')).toBe(0);
     expect(formatarBRL(12050)).toContain('120,50');
+  });
+
+  it('mascara valores monetários quando ocultarValores está ativo', () => {
+    expect(formatarBRLVisivel(12050, false)).toContain('120,50');
+    expect(formatarBRLVisivel(12050, true)).toBe(MASCARA_VALOR);
+    expect(formatarBRLCompactoVisivel(50000, false)).toContain('500');
+    expect(formatarBRLCompactoVisivel(50000, true)).toBe(MASCARA_VALOR);
+  });
+
+  it('interpreta deep links do Widget Android 2x1 corretamente', () => {
+    expect(interpretarDeepLinkWidget('com.delogofin.mobile://novo?tipo=despesa')).toBe('despesa');
+    expect(interpretarDeepLinkWidget('com.delogofin.mobile://novo?tipo=receita')).toBe('receita');
+    expect(interpretarDeepLinkWidget('com.delogofin.mobile://novo?tipo=cartao')).toBe('cartao');
+    expect(interpretarDeepLinkWidget('com.delogofin.mobile://oauth-done')).toBeNull();
+    expect(interpretarDeepLinkWidget('https://exemplo.com/novo?tipo=despesa')).toBeNull();
   });
 });

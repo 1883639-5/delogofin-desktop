@@ -93,6 +93,35 @@ select {
   text-overflow: ellipsis;
 }
 
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.eye-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 140ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.eye-btn:active {
+  transform: scale(0.94);
+}
+
+.eye-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 .sync-pill {
   display: inline-flex;
   align-items: center;

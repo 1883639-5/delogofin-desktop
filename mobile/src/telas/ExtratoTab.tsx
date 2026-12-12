@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { IconeBusca } from '@/componentes/Icones';
-import { formatarBRL, formatarDiaMes, formatarMesCurto } from '@/dominio/formatacao';
+import { formatarBRLVisivel, formatarDiaMes, formatarMesCurto } from '@/dominio/formatacao';
 import type { LancamentoMobile, ResumoMobile } from '@/tipos/sync';
 
 interface ExtratoTabProps {
   resumo: ResumoMobile;
+  ocultarValores: boolean;
 }
 
 type FiltroExtratoMobile = 'todos' | 'despesas' | 'cartao' | 'receitas' | 'transferencias';
@@ -24,7 +25,8 @@ function tipoClasse(l: LancamentoMobile): 'd' | 'r' | 'c' | 't' {
   return 'd';
 }
 
-export const ExtratoTab: React.FC<ExtratoTabProps> = ({ resumo }) => {
+export const ExtratoTab: React.FC<ExtratoTabProps> = ({ resumo, ocultarValores }) => {
+  const brl = (v: number) => formatarBRLVisivel(v, ocultarValores);
   const [filtro, setFiltro] = useState<FiltroExtratoMobile>('todos');
   const [busca, setBusca] = useState('');
 
@@ -119,8 +121,8 @@ export const ExtratoTab: React.FC<ExtratoTabProps> = ({ resumo }) => {
 
                 <div className="ev-right">
                   <span className={`ev-val num ${cls}`}>
-                    {sinal}
-                    {formatarBRL(item.valor)}
+                    {ocultarValores ? '' : sinal}
+                    {brl(item.valor)}
                   </span>
                   <span
                     className={`status-tag ${item.status === 'previsto' ? 'previsto' : ''}`}

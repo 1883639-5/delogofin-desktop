@@ -1,4 +1,5 @@
 import React from 'react';
+import { IconeOlhoAberto, IconeOlhoFechado } from '@/componentes/Icones';
 import type { AbaMobile } from '@/tipos/sync';
 
 interface TopBarProps {
@@ -6,6 +7,8 @@ interface TopBarProps {
   qtdOffline: number;
   googleConectado: boolean;
   sincronizando: boolean;
+  ocultarValores: boolean;
+  onAlternarOcultarValores: () => void;
   onAbrirSync: () => void;
 }
 
@@ -21,6 +24,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   qtdOffline,
   googleConectado,
   sincronizando,
+  ocultarValores,
+  onAlternarOcultarValores,
   onAbrirSync,
 }) => {
   const temPendencia = qtdOffline > 0 || !googleConectado;
@@ -42,15 +47,27 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      <button
-        type="button"
-        className="sync-pill"
-        onClick={onAbrirSync}
-        aria-label="Status de sincronização com Google Drive"
-      >
-        <span className={`sync-dot ${temPendencia ? 'pending' : ''}`} />
-        <span>{textoStatus}</span>
-      </button>
+      <div className="top-actions">
+        <button
+          type="button"
+          className={`eye-btn ${ocultarValores ? 'active' : ''}`}
+          onClick={onAlternarOcultarValores}
+          aria-label={ocultarValores ? 'Mostrar valores' : 'Esconder valores'}
+          title={ocultarValores ? 'Mostrar valores' : 'Esconder valores'}
+        >
+          {ocultarValores ? <IconeOlhoFechado /> : <IconeOlhoAberto />}
+        </button>
+
+        <button
+          type="button"
+          className="sync-pill"
+          onClick={onAbrirSync}
+          aria-label="Status de sincronização com Google Drive"
+        >
+          <span className={`sync-dot ${temPendencia ? 'pending' : ''}`} />
+          <span>{textoStatus}</span>
+        </button>
+      </div>
     </header>
   );
 };

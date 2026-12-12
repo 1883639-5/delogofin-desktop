@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BottomSheet } from '@/componentes/BottomSheet';
 import {
-  formatarBRL,
+  formatarBRLVisivel,
   formatarCentavosInput,
   formatarDiaMes,
   parseCentavos,
@@ -10,6 +10,7 @@ import type { DividaMobile, MetaMobile, ResumoMobile } from '@/tipos/sync';
 
 interface MetasTabProps {
   resumo: ResumoMobile;
+  ocultarValores: boolean;
   onAportarMeta: (metaId: string, nomeMeta: string, valor: number, contaId: string) => void;
   onPagarParcelaDivida: (
     dividaId: string,
@@ -23,9 +24,11 @@ const CIRCUNFERENCIA = 188.5;
 
 export const MetasTab: React.FC<MetasTabProps> = ({
   resumo,
+  ocultarValores,
   onAportarMeta,
   onPagarParcelaDivida,
 }) => {
+  const brl = (v: number) => formatarBRLVisivel(v, ocultarValores);
   const [visao, setVisao] = useState<'metas' | 'dividas'>('metas');
   const [metaSheet, setMetaSheet] = useState<MetaMobile | null>(null);
   const [dividaSheet, setDividaSheet] = useState<DividaMobile | null>(null);
@@ -132,8 +135,8 @@ export const MetasTab: React.FC<MetasTabProps> = ({
             </div>
             <div className="hero-meta-info">
               <small>Total acumulado nas metas</small>
-              <strong className="num">{formatarBRL(totalAtualMetas)}</strong>
-              <span>Objetivo global: {formatarBRL(totalAlvoMetas)}</span>
+              <strong className="num">{brl(totalAtualMetas)}</strong>
+              <span>Objetivo global: {brl(totalAlvoMetas)}</span>
             </div>
           </section>
 
@@ -154,7 +157,7 @@ export const MetasTab: React.FC<MetasTabProps> = ({
                         <strong>{meta.nome}</strong>
                         <small>
                           {meta.aporteMensalSugerido
-                            ? `Meta mensal: ${formatarBRL(meta.aporteMensalSugerido)} · `
+                            ? `Meta mensal: ${brl(meta.aporteMensalSugerido)} · `
                             : ''}
                           {pct}% concluído
                         </small>
@@ -175,9 +178,9 @@ export const MetasTab: React.FC<MetasTabProps> = ({
 
                   <div className="goal-foot">
                     <span>
-                      Acumulado: <strong className="num">{formatarBRL(meta.valorAtual)}</strong>
+                      Acumulado: <strong className="num">{brl(meta.valorAtual)}</strong>
                     </span>
-                    <span className="num">Alvo: {formatarBRL(meta.valorAlvo)}</span>
+                    <span className="num">Alvo: {brl(meta.valorAlvo)}</span>
                   </div>
                 </article>
               );
@@ -213,7 +216,7 @@ export const MetasTab: React.FC<MetasTabProps> = ({
             </div>
             <div className="hero-meta-info">
               <small>Saldo devedor restante</small>
-              <strong className="num">{formatarBRL(totalSaldoDividas)}</strong>
+              <strong className="num">{brl(totalSaldoDividas)}</strong>
               <span>Progresso de quitação geral</span>
             </div>
           </section>
@@ -256,9 +259,9 @@ export const MetasTab: React.FC<MetasTabProps> = ({
 
                   <div className="goal-foot">
                     <span>
-                      Falta: <strong className="num">{formatarBRL(divida.saldo)}</strong>
+                      Falta: <strong className="num">{brl(divida.saldo)}</strong>
                     </span>
-                    <span className="num">Parcela: {formatarBRL(divida.valorParcela)}</span>
+                    <span className="num">Parcela: {brl(divida.valorParcela)}</span>
                   </div>
                 </article>
               );
@@ -295,7 +298,7 @@ export const MetasTab: React.FC<MetasTabProps> = ({
               >
                 {contas.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.nome} ({formatarBRL(c.saldoConfirmado)})
+                    {c.nome} ({brl(c.saldoConfirmado)})
                   </option>
                 ))}
               </select>
@@ -314,7 +317,7 @@ export const MetasTab: React.FC<MetasTabProps> = ({
             <h3>Pagar parcela — {dividaSheet.nome}</h3>
             <p className="sheet-sub">
               Parcela {dividaSheet.parcelasPagas + 1}/{dividaSheet.totalParcelas} · Saldo atual{' '}
-              {formatarBRL(dividaSheet.saldo)}
+              {brl(dividaSheet.saldo)}
             </p>
             <div className="field">
               <label htmlFor="parcela-valor">Valor pago (R$)</label>
@@ -336,7 +339,7 @@ export const MetasTab: React.FC<MetasTabProps> = ({
               >
                 {contas.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.nome} ({formatarBRL(c.saldoConfirmado)})
+                    {c.nome} ({brl(c.saldoConfirmado)})
                   </option>
                 ))}
               </select>

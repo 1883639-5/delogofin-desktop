@@ -1,3 +1,7 @@
+import type { TipoNovoLancamento } from '@/tipos/sync';
+
+export const MASCARA_VALOR = 'R$ •••••';
+
 const MESES_PT = [
   'Janeiro',
   'Fevereiro',
@@ -43,6 +47,42 @@ export function formatarBRLCompacto(centavos: number): string {
     currency: 'BRL',
     maximumFractionDigits: Math.abs(centavos) % 100 === 0 ? 0 : 2,
   });
+}
+
+export function formatarBRLVisivel(centavos: number, ocultar: boolean): string {
+  return ocultar ? MASCARA_VALOR : formatarBRL(centavos);
+}
+
+export function formatarBRLCompactoVisivel(centavos: number, ocultar: boolean): string {
+  return ocultar ? MASCARA_VALOR : formatarBRLCompacto(centavos);
+}
+
+export function obterHojeLocalISO(): string {
+  const agora = new Date();
+  const y = agora.getFullYear();
+  const m = String(agora.getMonth() + 1).padStart(2, '0');
+  const d = String(agora.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Interpreta URLs de deep link disparadas pelo Widget Android 2x1:
+ * ex.: `com.delogofin.mobile://novo?tipo=despesa|receita|cartao`
+ */
+export function interpretarDeepLinkWidget(url: string): TipoNovoLancamento | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'com.delogofin.mobile:') return null;
+    const rota = `${parsed.hostname}${parsed.pathname}`.replace(/^\/+/, '');
+    if (rota !== 'novo') return null;
+    const tipo = parsed.searchParams.get('tipo');
+    if (tipo === 'despesa' || tipo === 'receita' || tipo === 'cartao') {
+      return tipo;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /**
