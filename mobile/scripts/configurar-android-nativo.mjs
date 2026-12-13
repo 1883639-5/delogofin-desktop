@@ -120,18 +120,20 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @CapacitorPlugin(name = "OAuthLoopback")
 public class OAuthLoopbackPlugin extends Plugin {
     private ServerSocket serverSocket;
     private int currentPort = 0;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService acceptExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService clientExecutor = Executors.newCachedThreadPool();
 
     @PluginMethod
     public void startServer(PluginCall call) {
         fecharServidorSilencioso();
         try {
-            serverSocket = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"));
+            serverSocket = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
             serverSocket.setSoTimeout(180000);
             currentPort = serverSocket.getLocalPort();
 
@@ -146,85 +148,104 @@ public class OAuthLoopbackPlugin extends Plugin {
 
     @PluginMethod
     public void waitForCallback(PluginCall call) {
-        if (serverSocket == null || serverSocket.isClosed()) {
+        final ServerSocket ss = this.serverSocket;
+        final int port = this.currentPort;
+        if (ss == null || ss.isClosed()) {
             call.reject("Servidor OAuth local não está ativo.");
             return;
         }
 
-        executor.execute(() -> {
+        final AtomicBoolean concluido = new AtomicBoolean(false);
+
+        acceptExecutor.execute(() -> {
             try {
-                while (serverSocket != null && !serverSocket.isClosed()) {
-                    try (Socket client = serverSocket.accept()) {
-                        BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8)
-                        );
-                        String requestLine = reader.readLine();
-                        if (requestLine == null) continue;
-
-                        String line;
-                        while ((line = reader.readLine()) != null && !line.isEmpty()) {
-                            // Consome cabeçalhos HTTP
-                        }
-
-                        String[] parts = requestLine.split(" ");
-                        String reqPath = parts.length >= 2 ? parts[1] : "/";
-
-                        if (!reqPath.startsWith("/callback")) {
-                            OutputStream outEmpty = client.getOutputStream();
-                            outEmpty.write("HTTP/1.1 204 No Content\\r\\nConnection: close\\r\\n\\r\\n".getBytes(StandardCharsets.UTF_8));
-                            outEmpty.flush();
-                            continue;
-                        }
-
-                        String html = "<!DOCTYPE html><html lang=\\"pt-BR\\"><head><meta charset=\\"utf-8\\">"
-                            + "<meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\">"
-                            + "<title>DelogoFin</title></head>"
-                            + "<body style=\\"font-family:sans-serif;text-align:center;padding:36px 20px;background:#0c1216;color:#f1f6f4;\\">"
-                            + "<h2 style=\\"margin-bottom:8px;\\">Google Drive conectado!</h2>"
-                            + "<p style=\\"color:#8ea19b;margin-bottom:24px;\\">Retornando automaticamente para o DelogoFin...</p>"
-                            + "<a href=\\"intent://oauth-done#Intent;scheme=${PACKAGE_ID};package=${PACKAGE_ID};end\\" "
-                            + "style=\\"display:inline-block;padding:14px 24px;border-radius:14px;background:#1f8a6e;color:#fff;text-decoration:none;font-weight:bold;\\">"
-                            + "Voltar para o DelogoFin</a>"
-                            + "</body></html>";
-
-                        byte[] bodyBytes = html.getBytes(StandardCharsets.UTF_8);
-                        String headers = "HTTP/1.1 200 OK\\r\\n"
-                            + "Content-Type: text/html; charset=utf-8\\r\\n"
-                            + "Content-Length: " + bodyBytes.length + "\\r\\n"
-                            + "Connection: close\\r\\n\\r\\n";
-
-                        OutputStream out = client.getOutputStream();
-                        out.write(headers.getBytes(StandardCharsets.UTF_8));
-                        out.write(bodyBytes);
-                        out.flush();
-
-                        if (getActivity() != null) {
-                            getActivity().runOnUiThread(() -> {
-                                try {
-                                    Intent bringToFront = new Intent(getContext(), MainActivity.class);
-                                    bringToFront.addFlags(
-                                        Intent.FLAG_ACTIVITY_NEW_TASK |
-                                        Intent.FLAG_ACTIVITY_CLEAR_TOP |
-                                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                                    );
-                                    getActivity().startActivity(bringToFront);
-                                } catch (Exception ignored) {
-                                }
-                            });
-                        }
-
-                        JSObject ret = new JSObject();
-                        ret.put("url", "http://127.0.0.1:" + currentPort + reqPath);
-                        call.resolve(ret);
-                        return;
-                    }
+                while (!concluido.get() && !ss.isClosed()) {
+                    final Socket client = ss.accept();
+                    clientExecutor.execute(() -> processarCliente(client, port, call, concluido));
                 }
             } catch (IOException e) {
-                call.reject("Erro aguardando retorno do Google: " + e.getMessage());
+                if (!concluido.getAndSet(true)) {
+                    call.reject("Erro aguardando retorno do Google: " + e.getMessage());
+                }
             } finally {
                 fecharServidorSilencioso();
             }
         });
+    }
+
+    private void processarCliente(Socket client, int port, PluginCall call, AtomicBoolean concluido) {
+        try (Socket socket = client) {
+            socket.setSoTimeout(5000);
+            BufferedReader reader = new BufferedReader(
+                new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
+            );
+            String requestLine = reader.readLine();
+            if (requestLine == null || requestLine.isEmpty()) {
+                return;
+            }
+
+            String line;
+            while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                // Consome cabeçalhos HTTP
+            }
+
+            String[] parts = requestLine.split(" ");
+            String reqPath = parts.length >= 2 ? parts[1] : "/";
+
+            if (!reqPath.startsWith("/callback")) {
+                OutputStream outEmpty = socket.getOutputStream();
+                outEmpty.write("HTTP/1.1 204 No Content\\r\\nConnection: close\\r\\n\\r\\n".getBytes(StandardCharsets.UTF_8));
+                outEmpty.flush();
+                return;
+            }
+
+            String html = "<!DOCTYPE html><html lang=\\"pt-BR\\"><head><meta charset=\\"utf-8\\">"
+                + "<meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\">"
+                + "<title>DelogoFin</title></head>"
+                + "<body style=\\"font-family:sans-serif;text-align:center;padding:36px 20px;background:#0c1216;color:#f1f6f4;\\">"
+                + "<h2 style=\\"margin-bottom:8px;\\">Google Drive conectado!</h2>"
+                + "<p style=\\"color:#8ea19b;margin-bottom:24px;\\">Pode voltar ao DelogoFin agora.</p>"
+                + "<a href=\\"intent://oauth-done#Intent;scheme=${PACKAGE_ID};package=${PACKAGE_ID};end\\" "
+                + "style=\\"display:inline-block;padding:14px 24px;border-radius:14px;background:#1f8a6e;color:#fff;text-decoration:none;font-weight:bold;\\">"
+                + "Voltar para o DelogoFin</a>"
+                + "</body></html>";
+
+            byte[] bodyBytes = html.getBytes(StandardCharsets.UTF_8);
+            String headers = "HTTP/1.1 200 OK\\r\\n"
+                + "Content-Type: text/html; charset=utf-8\\r\\n"
+                + "Content-Length: " + bodyBytes.length + "\\r\\n"
+                + "Connection: close\\r\\n\\r\\n";
+
+            OutputStream out = socket.getOutputStream();
+            out.write(headers.getBytes(StandardCharsets.UTF_8));
+            out.write(bodyBytes);
+            out.flush();
+
+            if (concluido.compareAndSet(false, true)) {
+                JSObject ret = new JSObject();
+                ret.put("url", "http://127.0.0.1:" + port + reqPath);
+                call.resolve(ret);
+
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> {
+                        try {
+                            Intent bringToFront = new Intent(getContext(), MainActivity.class);
+                            bringToFront.addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK |
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP |
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            );
+                            getActivity().startActivity(bringToFront);
+                        } catch (Exception ignored) {
+                        }
+                    });
+                }
+
+                fecharServidorSilencioso();
+            }
+        } catch (IOException ignored) {
+            // Ignora sockets preconnect ociosos do Chrome que fecham ou dão timeout sem enviar requisição
+        }
     }
 
     @PluginMethod

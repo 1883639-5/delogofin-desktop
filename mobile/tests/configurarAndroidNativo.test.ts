@@ -56,6 +56,9 @@ describe('configurar-android-nativo', () => {
     const oauth = gerarOAuthLoopbackPluginJava();
     expect(oauth).toContain('@CapacitorPlugin(name = "OAuthLoopback")');
     expect(oauth).toContain('InetAddress.getByName("127.0.0.1")');
+    expect(oauth).toContain('newCachedThreadPool');
+    expect(oauth).toContain('setSoTimeout(5000)');
+    expect(oauth).toContain('AtomicBoolean');
     expect(oauth).toContain('FLAG_ACTIVITY_CLEAR_TOP');
     expect(oauth).toContain('intent://oauth-done#Intent;scheme=com.delogofin.mobile');
 
