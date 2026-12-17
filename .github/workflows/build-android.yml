@@ -83,12 +83,14 @@ jobs:
 
       - name: Anexar APK ao GitHub Release (em tags ou tag informada)
         if: ${{ startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.anexar_release_tag != '' && !inputs.usar_credenciais_privadas) }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.anexar_release_tag || github.ref_name }}
-          files: mobile/release/DelogoFin-Mobile.apk
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_DESTINO: ${{ inputs.anexar_release_tag || github.ref_name }}
+        run: |
+          if ! gh release view "$TAG_DESTINO" >/dev/null 2>&1; then
+            gh release create "$TAG_DESTINO" --title "DelogoFin $TAG_DESTINO" --generate-notes || true
+          fi
+          gh release upload "$TAG_DESTINO" mobile/release/DelogoFin-Mobile.apk --clobber
 
       - name: Publicar artefato (.apk)
         uses: actions/upload-artifact@v4
