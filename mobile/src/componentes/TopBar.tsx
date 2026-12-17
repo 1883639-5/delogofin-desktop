@@ -8,6 +8,7 @@ interface TopBarProps {
   googleConectado: boolean;
   sincronizando: boolean;
   ocultarValores: boolean;
+  atualizacaoDisponivel?: boolean;
   onAlternarOcultarValores: () => void;
   onAbrirSync: () => void;
 }
@@ -25,6 +26,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   googleConectado,
   sincronizando,
   ocultarValores,
+  atualizacaoDisponivel = false,
   onAlternarOcultarValores,
   onAbrirSync,
 }) => {
@@ -40,7 +42,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="top-bar">
       <div className="app-brand">
-        <div className="brand-logo">D</div>
+        <div className="brand-logo brand-logo-img">
+          <img src="./icon.png" alt="DelogoFin" />
+        </div>
         <div className="brand-text">
           <strong>DelogoFin</strong>
           <small>{SUBTITULOS[abaAtiva]}</small>
@@ -66,6 +70,11 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           <span className={`sync-dot ${temPendencia ? 'pending' : ''}`} />
           <span>{textoStatus}</span>
+          {atualizacaoDisponivel && (
+            <span className="update-badge" aria-label="Atualização disponível">
+              ↑
+            </span>
+          )}
         </button>
       </div>
     </header>

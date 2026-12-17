@@ -4,6 +4,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   aplicarIconesAndroid,
+  atualizarBuildGradleAndroid,
+  calcularVersionCode,
+  gerarAppUpdaterPluginJava,
   gerarMainActivityJava,
   gerarOAuthLoopbackPluginJava,
   gerarQuickAddWidgetProviderJava,
@@ -41,6 +44,7 @@ describe('configurar-android-nativo', () => {
     expect(primeiro).toContain('android:name=".QuickAddWidgetProvider"');
     expect(primeiro).toContain('android.appwidget.action.APPWIDGET_UPDATE');
     expect(primeiro).toContain('@xml/widget_quick_add_info');
+    expect(primeiro).toContain('android.permission.REQUEST_INSTALL_PACKAGES');
 
     const segundo = injetarManifestoAndroid(primeiro);
     expect(segundo).toBe(primeiro);
@@ -56,6 +60,15 @@ describe('configurar-android-nativo', () => {
     const main = gerarMainActivityJava();
     expect(main).toContain('package com.delogofin.mobile;');
     expect(main).toContain('registerPlugin(OAuthLoopbackPlugin.class);');
+    expect(main).toContain('registerPlugin(AppUpdaterPlugin.class);');
+
+    const updater = gerarAppUpdaterPluginJava();
+    expect(updater).toContain('@CapacitorPlugin(name = "AppUpdater")');
+    expect(updater).toContain('FileProvider.getUriForFile');
+    expect(updater).toContain('Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES');
+    expect(updater).toContain('application/vnd.android.package-archive');
+    expect(updater).toContain('abrirConexaoComRedirects');
+    expect(updater).toContain('header[0] == 0x50 && header[1] == 0x4B');
 
     const oauth = gerarOAuthLoopbackPluginJava();
     expect(oauth).toContain('@CapacitorPlugin(name = "OAuthLoopback")');
@@ -109,5 +122,31 @@ describe('configurar-android-nativo', () => {
     } finally {
       fs.rmSync(tmpRes, { recursive: true, force: true });
     }
+  });
+
+  it('calcula versionCode e atualiza build.gradle com signingConfigs opcional de forma idempotente', () => {
+    expect(calcularVersionCode('1.5.1')).toBe(10501);
+    expect(calcularVersionCode('2.0.10')).toBe(20010);
+
+    const gradleExemplo = `android {
+    defaultConfig {
+        versionCode 1
+        versionName "1.0"
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}`;
+
+    const primeiro = atualizarBuildGradleAndroid(gradleExemplo, '1.5.1');
+    expect(primeiro).toContain('versionCode 10501');
+    expect(primeiro).toContain('versionName "1.5.1"');
+    expect(primeiro).toContain('signingConfigs');
+    expect(primeiro).toContain('signingConfig signingConfigs.release');
+
+    const segundo = atualizarBuildGradleAndroid(primeiro, '1.5.1');
+    expect(segundo).toBe(primeiro);
   });
 });

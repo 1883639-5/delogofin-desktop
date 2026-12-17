@@ -18,6 +18,15 @@ import {
   iniciarLoginGoogleMobile,
   obterCredenciaisEmbutidas,
 } from '@/servicos/googleAuthMobile';
+import {
+  abrirReleasesNoNavegador,
+  baixarEInstalarAtualizacaoMobile,
+  criarStatusAtualizacaoInicial,
+  instalarApkBaixadoMobile,
+  traduzirErroAtualizacaoMobile,
+  verificarAtualizacaoMobile,
+  type StatusAtualizacaoMobile,
+} from '@/servicos/atualizadorMobile';
 import { sincronizarMobileComDrive } from '@/servicos/googleDriveMobile';
 import type {
   CredenciaisGoogleMobile,
@@ -46,8 +55,12 @@ export function useAppStore() {
   const [sincronizando, setSincronizando] = useState(false);
   const [erroSync, setErroSync] = useState<string | null>(null);
   const [ocultarValores, setOcultarValores] = useState(false);
+  const [statusAtualizacao, setStatusAtualizacao] = useState<StatusAtualizacaoMobile>(
+    () => criarStatusAtualizacaoInicial()
+  );
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const verificouInicioRef = useRef(false);
 
   const mostrarToast = useCallback((mensagem: string) => {
     setToast(mensagem);
@@ -335,6 +348,132 @@ export function useAppStore() {
     });
   }, []);
 
+  const verificarAtualizacoes = useCallback(
+    async (silencioso = false) => {
+      if (!silencioso) {
+        setStatusAtualizacao((ant) => ({
+          ...ant,
+          estado: 'verificando',
+          mensagem: 'Consultando novas versões no GitHub Releases...',
+          progressoPercentual: 0,
+        }));
+      }
+
+      const resultado = await verificarAtualizacaoMobile();
+      if (silencioso && resultado.estado === 'erro') {
+        setStatusAtualizacao((ant) =>
+          ant.estado === 'ocioso' ? { ...ant, verificadoEm: resultado.verificadoEm } : ant
+        );
+        return;
+      }
+
+      setStatusAtualizacao(resultado);
+      if (!silencioso && resultado.mensagem) {
+        mostrarToast(resultado.mensagem);
+      }
+    },
+    [mostrarToast]
+  );
+
+  const baixarEInstalarAtualizacao = useCallback(async () => {
+    const url = statusAtualizacao.apkUrl;
+    if (!url) {
+      await verificarAtualizacoes(false);
+      return;
+    }
+
+    setStatusAtualizacao((ant) => ({
+      ...ant,
+      estado: 'baixando',
+      progressoPercentual: 0,
+      mensagem: 'Baixando atualização... 0%',
+    }));
+
+    try {
+      const res = await baixarEInstalarAtualizacaoMobile(url, (pct) => {
+        setStatusAtualizacao((ant) => ({
+          ...ant,
+          estado: 'baixando',
+          progressoPercentual: pct,
+          mensagem: `Baixando atualização... ${pct}%`,
+        }));
+      });
+
+      if (res.status === 'needs_permission') {
+        const msg = 'Permita instalar apps desta fonte e toque em "Instalar atualização baixada".';
+        setStatusAtualizacao((ant) => ({
+          ...ant,
+          estado: 'permissao_pendente',
+          progressoPercentual: 100,
+          mensagem: msg,
+        }));
+        mostrarToast('Ative "Permitir desta fonte" para concluir a instalação.');
+        return;
+      }
+
+      setStatusAtualizacao((ant) => ({
+        ...ant,
+        estado: 'instalando',
+        progressoPercentual: 100,
+        mensagem:
+          res.status === 'opened_browser'
+            ? 'Download do APK aberto no navegador.'
+            : 'Instalador do Android aberto.',
+      }));
+    } catch (err) {
+      const msg = traduzirErroAtualizacaoMobile(err);
+      setStatusAtualizacao((ant) => ({
+        ...ant,
+        estado: 'erro',
+        mensagem: msg,
+      }));
+      mostrarToast(msg);
+    }
+  }, [mostrarToast, statusAtualizacao.apkUrl, verificarAtualizacoes]);
+
+  const instalarAtualizacaoBaixada = useCallback(async () => {
+    try {
+      const res = await instalarApkBaixadoMobile();
+      if (res.status === 'missing_file') {
+        await baixarEInstalarAtualizacao();
+        return;
+      }
+      if (res.status === 'needs_permission') {
+        const msg = 'Ative "Permitir desta fonte" para o DelogoFin e toque em instalar novamente.';
+        setStatusAtualizacao((ant) => ({
+          ...ant,
+          estado: 'permissao_pendente',
+          mensagem: msg,
+        }));
+        mostrarToast('Permissão pendente nas configurações do Android.');
+        return;
+      }
+      setStatusAtualizacao((ant) => ({
+        ...ant,
+        estado: 'instalando',
+        mensagem: 'Instalador do Android aberto.',
+      }));
+    } catch (err) {
+      const msg = traduzirErroAtualizacaoMobile(err);
+      setStatusAtualizacao((ant) => ({
+        ...ant,
+        estado: 'erro',
+        mensagem: msg,
+      }));
+      mostrarToast(msg);
+    }
+  }, [baixarEInstalarAtualizacao, mostrarToast]);
+
+  const abrirReleasesGitHub = useCallback(async () => {
+    await abrirReleasesNoNavegador(statusAtualizacao.urlRelease);
+  }, [statusAtualizacao.urlRelease]);
+
+  useEffect(() => {
+    if (!carregado || verificouInicioRef.current) return;
+    verificouInicioRef.current = true;
+    void verificarAtualizacoes(true);
+  }, [carregado, verificarAtualizacoes]);
+
   return {
     carregado,
     resumoEfetivo,
@@ -354,6 +493,7 @@ export function useAppStore() {
     sincronizando,
     erroSync,
     ocultarValores,
+    statusAtualizacao,
     toast,
     adicionarLancamento,
     confirmarLancamento,
@@ -366,6 +506,10 @@ export function useAppStore() {
     desconectarGoogleDrive,
     sincronizarAgora,
     alternarOcultarValores,
+    verificarAtualizacoes,
+    baixarEInstalarAtualizacao,
+    instalarAtualizacaoBaixada,
+    abrirReleasesGitHub,
     mostrarToast,
   };
 }

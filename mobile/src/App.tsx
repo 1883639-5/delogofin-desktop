@@ -32,6 +32,7 @@ export const App: React.FC = () => {
     sincronizando,
     erroSync,
     ocultarValores,
+    statusAtualizacao,
     toast,
     adicionarLancamento,
     confirmarLancamento,
@@ -43,6 +44,10 @@ export const App: React.FC = () => {
     desconectarGoogleDrive,
     sincronizarAgora,
     alternarOcultarValores,
+    verificarAtualizacoes,
+    baixarEInstalarAtualizacao,
+    instalarAtualizacaoBaixada,
+    abrirReleasesGitHub,
   } = useAppStore();
 
   const [abaAtiva, setAbaAtiva] = useState<AbaMobile>('inicio');
@@ -110,6 +115,10 @@ export const App: React.FC = () => {
         googleConectado={googleConectado}
         sincronizando={sincronizando}
         ocultarValores={ocultarValores}
+        atualizacaoDisponivel={
+          statusAtualizacao.estado === 'disponivel' ||
+          statusAtualizacao.estado === 'permissao_pendente'
+        }
         onAlternarOcultarValores={alternarOcultarValores}
         onAbrirSync={() => setSheetSyncAberto(true)}
       />
@@ -178,12 +187,17 @@ export const App: React.FC = () => {
         erroSync={erroSync}
         modelo={modelo}
         tema={tema}
+        statusAtualizacao={statusAtualizacao}
         onFechar={() => setSheetSyncAberto(false)}
         onConectarGoogle={(id, secret) => void conectarGoogleDrive(id, secret)}
         onImportarCodigoPareamento={(cod) => void importarCodigoPareamento(cod)}
         onDesconectarGoogle={() => void desconectarGoogleDrive()}
         onSincronizar={() => void sincronizarAgora()}
         onMudarAparencia={definirAparencia}
+        onVerificarAtualizacoes={() => void verificarAtualizacoes(false)}
+        onBaixarAtualizacao={() => void baixarEInstalarAtualizacao()}
+        onInstalarAtualizacaoBaixada={() => void instalarAtualizacaoBaixada()}
+        onAbrirReleases={() => void abrirReleasesGitHub()}
       />
     </div>
   );

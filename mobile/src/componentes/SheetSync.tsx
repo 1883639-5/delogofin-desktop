@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BottomSheet } from '@/componentes/BottomSheet';
+import type { StatusAtualizacaoMobile } from '@/servicos/atualizadorMobile';
 import type { ModeloVisual, ModoFonteDados, TemaVisual } from '@/tipos/sync';
 
 interface SheetSyncProps {
@@ -19,12 +20,17 @@ interface SheetSyncProps {
   erroSync: string | null;
   modelo: ModeloVisual;
   tema: TemaVisual;
+  statusAtualizacao: StatusAtualizacaoMobile;
   onFechar: () => void;
   onConectarGoogle: (clientId?: string, clientSecret?: string) => void;
   onImportarCodigoPareamento: (codigo: string) => void;
   onDesconectarGoogle: () => void;
   onSincronizar: () => void;
   onMudarAparencia: (modelo: ModeloVisual, tema: TemaVisual) => void;
+  onVerificarAtualizacoes: () => void;
+  onBaixarAtualizacao: () => void;
+  onInstalarAtualizacaoBaixada: () => void;
+  onAbrirReleases: () => void;
 }
 
 function formatarHora(iso: string): string {
@@ -53,12 +59,17 @@ export const SheetSync: React.FC<SheetSyncProps> = ({
   erroSync,
   modelo,
   tema,
+  statusAtualizacao,
   onFechar,
   onConectarGoogle,
   onImportarCodigoPareamento,
   onDesconectarGoogle,
   onSincronizar,
   onMudarAparencia,
+  onVerificarAtualizacoes,
+  onBaixarAtualizacao,
+  onInstalarAtualizacaoBaixada,
+  onAbrirReleases,
 }) => {
   const [clientIdInput, setClientIdInput] = useState(googleClientId);
   const [clientSecretInput, setClientSecretInput] = useState(googleClientSecret);
@@ -335,7 +346,135 @@ export const SheetSync: React.FC<SheetSyncProps> = ({
             marginBottom: 8,
           }}
         >
-          Aparência (Desktop v1.4.0)
+          Atualizações do aplicativo
+        </div>
+
+        <div className="m-sub update-card">
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: 12,
+              marginBottom: 6,
+            }}
+          >
+            <span style={{ color: 'var(--muted)' }}>Versão instalada</span>
+            <strong className="num">v{statusAtualizacao.versaoAtual}</strong>
+          </div>
+
+          {statusAtualizacao.mensagem && (
+            <div
+              style={{
+                fontSize: 11.5,
+                fontWeight: 600,
+                color:
+                  statusAtualizacao.estado === 'erro'
+                    ? 'var(--bad)'
+                    : statusAtualizacao.estado === 'disponivel' ||
+                        statusAtualizacao.estado === 'permissao_pendente'
+                      ? 'var(--warn)'
+                      : 'var(--muted)',
+                marginBottom: 8,
+                lineHeight: 1.35,
+              }}
+            >
+              {statusAtualizacao.mensagem}
+            </div>
+          )}
+
+          {statusAtualizacao.estado === 'disponivel' && statusAtualizacao.tamanhoBytes && (
+            <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
+              Tamanho do APK: {(statusAtualizacao.tamanhoBytes / (1024 * 1024)).toFixed(1)} MB
+            </div>
+          )}
+
+          {statusAtualizacao.estado === 'baixando' && (
+            <div className="update-progress-track" aria-label="Progresso do download">
+              <div
+                className="update-progress-fill"
+                style={{ width: `${statusAtualizacao.progressoPercentual}%` }}
+              />
+            </div>
+          )}
+
+          {statusAtualizacao.estado === 'disponivel' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <button type="button" className="btn-primary" onClick={onBaixarAtualizacao}>
+                Baixar e instalar v{statusAtualizacao.versaoDisponivel}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary-outline"
+                onClick={onVerificarAtualizacoes}
+              >
+                Verificar novamente
+              </button>
+            </div>
+          )}
+
+          {statusAtualizacao.estado === 'permissao_pendente' && (
+            <div>
+              <button type="button" className="btn-primary" onClick={onInstalarAtualizacaoBaixada}>
+                Instalar atualização baixada
+              </button>
+              <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6, lineHeight: 1.35 }}>
+                Ative &quot;Permitir desta fonte&quot; para o DelogoFin nas configurações e toque acima.
+              </p>
+            </div>
+          )}
+
+          {statusAtualizacao.estado !== 'disponivel' &&
+            statusAtualizacao.estado !== 'permissao_pendente' && (
+              <button
+                type="button"
+                className="btn-secondary-outline"
+                onClick={onVerificarAtualizacoes}
+                disabled={
+                  statusAtualizacao.estado === 'verificando' ||
+                  statusAtualizacao.estado === 'baixando'
+                }
+              >
+                {statusAtualizacao.estado === 'verificando'
+                  ? 'Verificando...'
+                  : statusAtualizacao.estado === 'baixando'
+                    ? `Baixando... ${statusAtualizacao.progressoPercentual}%`
+                    : 'Verificar atualizações'}
+              </button>
+            )}
+
+          <button
+            type="button"
+            onClick={onAbrirReleases}
+            style={{
+              width: '100%',
+              marginTop: 8,
+              padding: 4,
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--muted)',
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Ver Releases no GitHub
+          </button>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 18 }}>
+        <div
+          style={{
+            fontSize: 11,
+            fontWeight: 800,
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+            color: 'var(--muted)',
+            marginBottom: 8,
+          }}
+        >
+          Aparência
         </div>
 
         <div className="appearance-grid" style={{ marginBottom: 8 }}>

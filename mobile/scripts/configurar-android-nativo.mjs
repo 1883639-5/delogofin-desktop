@@ -55,6 +55,17 @@ export function injetarManifestoAndroid(manifestXml) {
     xml = xml.slice(0, idxApp) + WIDGET_RECEIVER_XML + '\n    ' + xml.slice(idxApp);
   }
 
+  if (!xml.includes('android.permission.REQUEST_INSTALL_PACKAGES')) {
+    const idxManifest = xml.lastIndexOf('</manifest>');
+    if (idxManifest === -1) {
+      throw new Error('Tag </manifest> não encontrada em AndroidManifest.xml.');
+    }
+    xml =
+      xml.slice(0, idxManifest) +
+      '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n' +
+      xml.slice(idxManifest);
+  }
+
   return xml;
 }
 
@@ -91,10 +102,283 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(OAuthLoopbackPlugin.class);
+        registerPlugin(AppUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
 `;
+}
+
+/**
+ * Gera o plugin nativo `AppUpdaterPlugin.java` para baixar o APK de atualização
+ * no cache do app e abrir o instalador nativo do Android via FileProvider.
+ * @returns {string}
+ */
+export function gerarAppUpdaterPluginJava() {
+  return `package ${PACKAGE_ID};
+
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@CapacitorPlugin(name = "AppUpdater")
+public class AppUpdaterPlugin extends Plugin {
+    private static final String DEFAULT_APK_NAME = "DelogoFin-Mobile.apk";
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
+    @PluginMethod
+    public void downloadAndInstall(PluginCall call) {
+        String urlStr = call.getString("url", "");
+        String rawName = call.getString("fileName", DEFAULT_APK_NAME);
+        String fileName = (rawName == null || rawName.trim().isEmpty()) ? DEFAULT_APK_NAME : new File(rawName).getName();
+
+        if (urlStr == null || !urlStr.startsWith("https://")) {
+            call.reject("URL de atualização inválida. É necessário usar HTTPS.");
+            return;
+        }
+
+        executor.execute(() -> {
+            File updatesDir = new File(getContext().getCacheDir(), "updates");
+            if (!updatesDir.exists() && !updatesDir.mkdirs()) {
+                call.reject("Não foi possível preparar a pasta de cache para atualização.");
+                return;
+            }
+
+            File tempFile = new File(updatesDir, fileName + ".part");
+            File finalFile = new File(updatesDir, fileName);
+            HttpURLConnection conn = null;
+
+            try {
+                conn = abrirConexaoComRedirects(urlStr, 5);
+                int status = conn.getResponseCode();
+                if (status < 200 || status >= 300) {
+                    call.reject("Falha ao baixar atualização (HTTP " + status + ").");
+                    return;
+                }
+
+                long totalBytes = conn.getContentLengthLong();
+                long receivedBytes = 0;
+                long ultimoEmitMs = 0;
+
+                try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                     FileOutputStream out = new FileOutputStream(tempFile)) {
+                    byte[] buffer = new byte[16384];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                        receivedBytes += read;
+                        long agora = System.currentTimeMillis();
+                        if (totalBytes > 0 && (agora - ultimoEmitMs >= 150 || receivedBytes >= totalBytes)) {
+                            ultimoEmitMs = agora;
+                            int percent = (int) Math.min(100, Math.round((receivedBytes * 100.0) / totalBytes));
+                            emitirProgresso(percent, receivedBytes, totalBytes);
+                        }
+                    }
+                    out.flush();
+                }
+
+                if (!validarArquivoApk(tempFile)) {
+                    if (tempFile.exists()) {
+                        tempFile.delete();
+                    }
+                    call.reject("O arquivo APK baixado está corrompido ou inválido.");
+                    return;
+                }
+
+                if (finalFile.exists() && !finalFile.delete()) {
+                    call.reject("Não foi possível substituir o APK anterior no cache.");
+                    return;
+                }
+                if (!tempFile.renameTo(finalFile)) {
+                    call.reject("Não foi possível finalizar o arquivo APK baixado.");
+                    return;
+                }
+
+                emitirProgresso(100, receivedBytes, totalBytes > 0 ? totalBytes : receivedBytes);
+                String resultado = abrirInstalador(getContext(), finalFile);
+                JSObject ret = new JSObject();
+                ret.put("status", resultado);
+                call.resolve(ret);
+            } catch (Exception e) {
+                if (tempFile.exists()) {
+                    tempFile.delete();
+                }
+                call.reject("Erro ao baixar atualização: " + e.getMessage());
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void installDownloadedApk(PluginCall call) {
+        File finalFile = new File(new File(getContext().getCacheDir(), "updates"), DEFAULT_APK_NAME);
+        if (!finalFile.exists() || !validarArquivoApk(finalFile)) {
+            JSObject ret = new JSObject();
+            ret.put("status", "missing_file");
+            call.resolve(ret);
+            return;
+        }
+        try {
+            String resultado = abrirInstalador(getContext(), finalFile);
+            JSObject ret = new JSObject();
+            ret.put("status", resultado);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Erro ao abrir instalador do Android: " + e.getMessage());
+        }
+    }
+
+    private HttpURLConnection abrirConexaoComRedirects(String urlStr, int maxRedirects) throws IOException {
+        String atual = urlStr;
+        for (int i = 0; i <= maxRedirects; i++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(atual).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(60000);
+            conn.setRequestProperty("User-Agent", "DelogoFin-Mobile");
+
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                || code == HttpURLConnection.HTTP_MOVED_TEMP
+                || code == HttpURLConnection.HTTP_SEE_OTHER
+                || code == 307
+                || code == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.isEmpty()) {
+                    throw new IOException("Redirecionamento sem destino.");
+                }
+                atual = new URL(new URL(atual), location).toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IOException("Muitos redirecionamentos ao baixar APK.");
+    }
+
+    private boolean validarArquivoApk(File file) {
+        if (file == null || !file.exists() || file.length() < 100000) {
+            return false;
+        }
+        byte[] header = new byte[2];
+        try (FileInputStream fis = new FileInputStream(file)) {
+            if (fis.read(header) < 2) {
+                return false;
+            }
+        } catch (IOException e) {
+            return false;
+        }
+        return header[0] == 0x50 && header[1] == 0x4B;
+    }
+
+    private String abrirInstalador(Context context, File apkFile) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            && !context.getPackageManager().canRequestPackageInstalls()) {
+            Intent permIntent = new Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + context.getPackageName())
+            );
+            permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(permIntent);
+            return "needs_permission";
+        }
+
+        Uri apkUri = FileProvider.getUriForFile(
+            context,
+            context.getPackageName() + ".fileprovider",
+            apkFile
+        );
+        Intent installIntent = new Intent(Intent.ACTION_VIEW);
+        installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+        installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        context.startActivity(installIntent);
+        return "installing";
+    }
+
+    private void emitirProgresso(int percent, long receivedBytes, long totalBytes) {
+        JSObject payload = new JSObject();
+        payload.put("percent", percent);
+        payload.put("receivedBytes", receivedBytes);
+        payload.put("totalBytes", totalBytes);
+        notifyListeners("downloadProgress", payload);
+    }
+}
+`;
+}
+
+/**
+ * Converte versão semver (ex.: '1.5.1') em versionCode inteiro (ex.: 10501).
+ * @param {string} versao
+ * @returns {number}
+ */
+export function calcularVersionCode(versao) {
+  const match = String(versao ?? '').match(/(\d+)\.(\d+)\.(\d+)/);
+  if (!match) return 10001;
+  return Number(match[1]) * 10000 + Number(match[2]) * 100 + Number(match[3]);
+}
+
+/**
+ * Atualiza `versionCode`, `versionName` e injeta `signingConfigs.release` opcional
+ * em `android/app/build.gradle` de forma idempotente.
+ * @param {string} gradleContent
+ * @param {string} versao
+ * @returns {string}
+ */
+export function atualizarBuildGradleAndroid(gradleContent, versao) {
+  const versionCode = calcularVersionCode(versao);
+  let out = gradleContent
+    .replace(/versionCode\s+\d+/, `versionCode ${versionCode}`)
+    .replace(/versionName\s+"[^"]*"/, `versionName "${versao}"`);
+
+  if (!out.includes('signingConfigs')) {
+    const signingBlock = `    signingConfigs {
+        release {
+            if (System.getenv("ANDROID_KEYSTORE_PATH")) {
+                storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+`;
+    const idxBuildTypes = out.indexOf('    buildTypes {');
+    if (idxBuildTypes !== -1) {
+      out = out.slice(0, idxBuildTypes) + signingBlock + out.slice(idxBuildTypes);
+    }
+  }
+
+  if (!out.includes('signingConfig signingConfigs.release')) {
+    out = out.replace(
+      /buildTypes\s*\{\s*\n\s*release\s*\{/,
+      (m) =>
+        `${m}\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }`
+    );
+  }
+
+  return out;
 }
 
 /**
@@ -555,7 +839,7 @@ if (ehExecucaoDireta) {
     }
   }
 
-  // 3. Classes Java (MainActivity + OAuthLoopbackPlugin + QuickAddWidgetProvider)
+  // 3. Classes Java (MainActivity + OAuthLoopbackPlugin + AppUpdaterPlugin + QuickAddWidgetProvider)
   const javaDir = path.join(androidMainDir, 'java', PACKAGE_DIR);
   fs.mkdirSync(javaDir, { recursive: true });
   fs.writeFileSync(path.join(javaDir, 'MainActivity.java'), gerarMainActivityJava(), 'utf8');
@@ -565,10 +849,27 @@ if (ehExecucaoDireta) {
     'utf8'
   );
   fs.writeFileSync(
+    path.join(javaDir, 'AppUpdaterPlugin.java'),
+    gerarAppUpdaterPluginJava(),
+    'utf8'
+  );
+  fs.writeFileSync(
     path.join(javaDir, 'QuickAddWidgetProvider.java'),
     gerarQuickAddWidgetProviderJava(),
     'utf8'
   );
+
+  // 3b. build.gradle (versionCode, versionName e signingConfigs opcional)
+  const caminhoBuildGradle = path.resolve(process.cwd(), 'android/app/build.gradle');
+  const caminhoPkg = path.resolve(process.cwd(), 'package.json');
+  if (fs.existsSync(caminhoBuildGradle) && fs.existsSync(caminhoPkg)) {
+    const pkg = JSON.parse(fs.readFileSync(caminhoPkg, 'utf8'));
+    const gradleOrig = fs.readFileSync(caminhoBuildGradle, 'utf8');
+    const gradleAtu = atualizarBuildGradleAndroid(gradleOrig, pkg.version || '1.5.1');
+    if (gradleAtu !== gradleOrig) {
+      fs.writeFileSync(caminhoBuildGradle, gradleAtu, 'utf8');
+    }
+  }
 
   // 4. Recursos XML do Widget 2x1 e Adaptive Icon
   const resDir = path.join(androidMainDir, 'res');
