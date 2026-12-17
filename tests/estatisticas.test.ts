@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   calcularAvisosVencimento,
+  calcularEscalaGraficoMensal,
   calcularEstatisticasAnuais,
   calcularLimitesCategoriasMes,
+  formatarValorCurtoGrafico,
 } from '@/dominio/estatisticas';
 import { CATEGORIAS_PADRAO } from '@/dominio/categoriasPadrao';
 import type { Cartao, Categoria, FaturaComTotais, LancamentoEnriquecido } from '@/compartilhado/tipos';
@@ -150,5 +152,29 @@ describe('Estatísticas anuais, limites e avisos de vencimento (Etapa 4)', () =>
     expect(avisos[1]).toMatchObject({ tipo: 'fatura', urgencia: 'hoje', diasParaVencer: 0 });
     expect(avisos[2]).toMatchObject({ tipo: 'divida', urgencia: 'proximo', diasParaVencer: 3 });
     expect(avisos[3]).toMatchObject({ titulo: 'Internet', urgencia: 'proximo', diasParaVencer: 5 });
+  });
+
+  it('calcula escala arredondada e ticks do eixo Y para o gráfico mensal', () => {
+    const lancs: LancamentoEnriquecido[] = [
+      criarLanc({ id: 'r-dez', tipo: 'receita', valor: 620000, mesAtribuido: '2026-12', data: '2026-12-05' }),
+      criarLanc({ id: 'd-dez', tipo: 'despesa', valor: 410000, mesAtribuido: '2026-12', data: '2026-12-10' }),
+    ];
+
+    const est = calcularEstatisticasAnuais({
+      filtro: { ano: 2026, origem: 'todas', tipo: 'todos' },
+      lancamentos: lancs,
+      categorias: categoriasTeste,
+      anoAtual: 2026,
+    });
+
+    expect(est.meses[11].receitas).toBe(620000);
+    expect(est.meses[11].despesas).toBe(410000);
+
+    const escala = calcularEscalaGraficoMensal(est.meses);
+    expect(escala.tetoCentavos).toBe(800000); // R$ 8.000
+    expect(escala.ticks).toHaveLength(5);
+    expect(escala.ticks[0].label).toBe('R$ 0');
+    expect(escala.ticks[4].label).toBe('R$ 8k');
+    expect(formatarValorCurtoGrafico(250000)).toBe('R$ 2,5k');
   });
 });

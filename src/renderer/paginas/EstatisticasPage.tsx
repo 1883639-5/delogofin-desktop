@@ -7,10 +7,12 @@ import type {
   RelatorioDesempenhoMes,
   ResumoInicio,
 } from '@/compartilhado/tipos';
-import type {
-  LimiteCategoriaStatus,
-  ResultadoEstatisticasAnuais,
-  TipoFiltroEstatistica,
+import {
+  calcularEscalaGraficoMensal,
+  formatarValorCurtoGrafico,
+  type LimiteCategoriaStatus,
+  type ResultadoEstatisticasAnuais,
+  type TipoFiltroEstatistica,
 } from '@/dominio/estatisticas';
 import { formatarMesAnoBR, formatarMesCurtoBR } from '@/dominio/datas';
 import { formatarMoeda, formatarMoedaSemSimbolo, parsearCentavos } from '@/dominio/dinheiro';
@@ -545,15 +547,10 @@ export function EstatisticasPage({
     }
   }
 
-  const maxValorGrafico = useMemo(() => {
-    if (!dados) return 100;
-    let max = 0;
-    for (const m of dados.meses) {
-      if (m.receitas > max) max = m.receitas;
-      if (m.despesas > max) max = m.despesas;
-    }
-    return Math.max(max, 100);
-  }, [dados]);
+  const escalaGrafico = useMemo(
+    () => calcularEscalaGraficoMensal(dados?.meses ?? []),
+    [dados]
+  );
 
   const maxValorComparativo = useMemo(() => {
     if (!dados || dados.categoriasComparadas.length === 0) return 100;
@@ -574,6 +571,8 @@ export function EstatisticasPage({
     if (!dados) return null;
     return dados.meses.find((m) => m.mesReferencia === mesFiltro) ?? null;
   }, [dados, mesFiltro]);
+
+  const pontoResumoGrafico = pontoAtivo ?? pontoMesSelecionado;
 
   return (
     <>
@@ -1039,15 +1038,26 @@ export function EstatisticasPage({
                   <div>
                     <h2 className="card-title">Evolução mês a mês ({anoEfetivo})</h2>
                     <div className="card-subtitle">
-                      {pontoAtivo ? (
+                      {pontoResumoGrafico ? (
                         <>
-                          <strong>{pontoAtivo.labelCurto.toUpperCase()}/{anoEfetivo}</strong> ·
+                          <strong>{pontoResumoGrafico.labelCurto.toUpperCase()}/{anoEfetivo}</strong> ·{' '}
                           Receitas:{' '}
-                          <strong className="num">{formatarMoeda(pontoAtivo.receitas)}</strong> ·
-                          Despesas:{' '}
-                          <strong className="num">{formatarMoeda(pontoAtivo.despesas)}</strong> ·
-                          Saldo:{' '}
-                          <strong className="num">{formatarMoeda(pontoAtivo.saldo)}</strong>
+                          <strong className="num" style={{ color: 'var(--pine)' }}>
+                            {formatarMoeda(pontoResumoGrafico.receitas)}
+                          </strong>{' '}
+                          · Despesas:{' '}
+                          <strong className="num" style={{ color: 'var(--coral)' }}>
+                            {formatarMoeda(pontoResumoGrafico.despesas)}
+                          </strong>{' '}
+                          · Saldo:{' '}
+                          <strong
+                            className="num"
+                            style={{
+                              color: pontoResumoGrafico.saldo < 0 ? 'var(--coral)' : 'var(--pine)',
+                            }}
+                          >
+                            {formatarMoeda(pontoResumoGrafico.saldo)}
+                          </strong>
                         </>
                       ) : (
                         'Passe o mouse ou clique em um mês para filtrar os detalhes daquele mês'
@@ -1066,31 +1076,52 @@ export function EstatisticasPage({
 
                 <svg
                   key={`evo-${anoEfetivo}-${origem}-${tipo}`}
-                  viewBox="0 0 840 240"
-                  style={{ width: '100%', height: 240, display: 'block' }}
+                  viewBox="0 0 860 260"
+                  style={{ width: '100%', height: 260, display: 'block' }}
                   role="img"
                   aria-label={`Gráfico de evolução mensal de ${anoEfetivo}`}
                 >
-                  {[0.25, 0.5, 0.75, 1].map((f) => {
-                    const y = 200 - f * 175;
+                  {escalaGrafico.ticks.map((t) => {
+                    const y = 212 - t.fator * 176;
                     return (
-                      <g key={f}>
+                      <g key={t.fator}>
                         <line
-                          x1={10}
+                          x1={64}
                           y1={y}
-                          x2={830}
+                          x2={844}
                           y2={y}
-                          stroke="var(--line)"
-                          strokeDasharray="3 4"
+                          stroke={t.fator === 0 ? 'var(--line-strong)' : 'var(--line)'}
+                          strokeDasharray={t.fator === 0 ? undefined : '3 4'}
                         />
+                        <text
+                          x={56}
+                          y={y + 4}
+                          textAnchor="end"
+                          fill="var(--muted)"
+                          fontSize="10.5"
+                        >
+                          {t.label}
+                        </text>
                       </g>
                     );
                   })}
 
                   {dados.meses.map((m, i) => {
-                    const xBase = 24 + i * 67;
-                    const hRec = Math.round((m.receitas / maxValorGrafico) * 175);
-                    const hDesp = Math.round((m.despesas / maxValorGrafico) * 175);
+                    const larguraSlot = 65;
+                    const xSlot = 64 + i * larguraSlot;
+                    const xCentro = xSlot + larguraSlot / 2;
+                    const xRec = xCentro - 21;
+                    const xDesp = xCentro + 3;
+
+                    const hRec =
+                      m.receitas > 0
+                        ? Math.max(4, Math.round((m.receitas / escalaGrafico.tetoCentavos) * 176))
+                        : 3;
+                    const hDesp =
+                      m.despesas > 0
+                        ? Math.max(4, Math.round((m.despesas / escalaGrafico.tetoCentavos) * 176))
+                        : 3;
+
                     const destacado =
                       mesHover === m.mes ||
                       (modoPeriodo === 'mes' && m.mesReferencia === mesFiltro);
@@ -1106,37 +1137,72 @@ export function EstatisticasPage({
                         }}
                         style={{ cursor: 'pointer' }}
                       >
+                        <title>
+                          {`${m.labelCurto.toUpperCase()}/${anoEfetivo}\nReceitas: ${formatarMoeda(m.receitas)}\nDespesas: ${formatarMoeda(m.despesas)}\nSaldo: ${formatarMoeda(m.saldo)}`}
+                        </title>
                         <rect
-                          x={xBase - 6}
+                          x={xSlot + 3}
                           y={16}
-                          width={56}
-                          height={208}
+                          width={larguraSlot - 6}
+                          height={224}
                           rx={10}
                           fill={destacado ? 'var(--surface-2)' : 'transparent'}
                         />
+
+                        {/* Coluna Receitas (sempre verde) */}
                         <rect
                           className="anim-bar-v"
-                          style={{ animationDelay: `${i * 42}ms` }}
-                          x={xBase}
-                          y={200 - hRec}
-                          width={20}
-                          height={Math.max(hRec, m.receitas > 0 ? 4 : 0)}
-                          rx={6}
+                          style={{ animationDelay: `${i * 36}ms` }}
+                          x={xRec}
+                          y={212 - hRec}
+                          width={18}
+                          height={hRec}
+                          rx={5}
                           fill="var(--pine)"
+                          opacity={m.receitas > 0 ? 1 : 0.22}
                         />
+
+                        {/* Coluna Despesas (sempre coral, lado a lado com Receitas) */}
                         <rect
                           className="anim-bar-v"
-                          style={{ animationDelay: `${i * 42 + 25}ms` }}
-                          x={xBase + 23}
-                          y={200 - hDesp}
-                          width={20}
-                          height={Math.max(hDesp, m.despesas > 0 ? 4 : 0)}
-                          rx={6}
-                          fill={destacado ? 'var(--accent)' : 'var(--coral)'}
+                          style={{ animationDelay: `${i * 36 + 24}ms` }}
+                          x={xDesp}
+                          y={212 - hDesp}
+                          width={18}
+                          height={hDesp}
+                          rx={5}
+                          fill="var(--coral)"
+                          opacity={m.despesas > 0 ? 1 : 0.22}
                         />
+
+                        {destacado && m.receitas > 0 && (
+                          <text
+                            x={xRec + 9}
+                            y={212 - hRec - 6}
+                            textAnchor="middle"
+                            fill="var(--pine)"
+                            fontSize="9.5"
+                            fontWeight="700"
+                          >
+                            {formatarValorCurtoGrafico(m.receitas).replace('R$ ', '')}
+                          </text>
+                        )}
+                        {destacado && m.despesas > 0 && (
+                          <text
+                            x={xDesp + 9}
+                            y={212 - hDesp - 6}
+                            textAnchor="middle"
+                            fill="var(--coral)"
+                            fontSize="9.5"
+                            fontWeight="700"
+                          >
+                            {formatarValorCurtoGrafico(m.despesas).replace('R$ ', '')}
+                          </text>
+                        )}
+
                         <text
-                          x={xBase + 21}
-                          y={222}
+                          x={xCentro}
+                          y={234}
                           textAnchor="middle"
                           fill={destacado ? 'var(--ink)' : 'var(--muted)'}
                           fontSize="12"
@@ -1147,23 +1213,6 @@ export function EstatisticasPage({
                       </g>
                     );
                   })}
-
-                  <polyline
-                    className="anim-line-draw"
-                    fill="none"
-                    stroke="var(--accent)"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    opacity="0.72"
-                    points={dados.meses
-                      .map((m, i) => {
-                        const x = 45 + i * 67;
-                        const yRec = 200 - Math.round((m.receitas / maxValorGrafico) * 175);
-                        return `${x},${Math.min(198, Math.max(22, yRec))}`;
-                      })
-                      .join(' ')}
-                  />
                 </svg>
               </section>
 

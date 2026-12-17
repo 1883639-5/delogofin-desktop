@@ -8,9 +8,9 @@ interface IconProps {
 export function IconLogoDelogoFin({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 18V6h6a6 6 0 0 1 0 12H4Z" />
-      <path d="M15 12h5" />
-      <path d="M17.5 9.5V14.5" />
+      <path d="M5 18V6h6.5a5.5 5.5 0 0 1 0 11H5" />
+      <path d="M4 19l6-5.5 2.5 2.2L17 11" />
+      <path d="M13.8 11H17v3.2" />
     </svg>
   );
 }

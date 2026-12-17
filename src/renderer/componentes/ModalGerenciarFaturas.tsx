@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   Cartao,
   Categoria,
@@ -48,6 +48,11 @@ export function ModalGerenciarFaturas({
   const [faturaSelecionadaId, setFaturaSelecionadaId] = useState<string>(faturaInicialId ?? '');
   const [detalhes, setDetalhes] = useState<DetalhesFaturaCartao | null>(null);
   const [carregando, setCarregando] = useState(true);
+  const [carregandoDetalhes, setCarregandoDetalhes] = useState(false);
+
+  const faturaSelecionadaRef = useRef<string>(faturaInicialId ?? '');
+  const faturaInicialAplicadaRef = useRef(false);
+  const reqSeqRef = useRef(0);
 
   // Painéis de ação da fatura
   const [painelAcao, setPainelAcao] = useState<'nenhum' | 'mover_cartao' | 'mudar_mes' | 'excluir_tudo'>('nenhum');
@@ -67,25 +72,28 @@ export function ModalGerenciarFaturas({
 
   const carregarFaturas = useCallback(
     async (cid: string, preferirFaturaId?: string | null) => {
+      const seq = ++reqSeqRef.current;
       setCarregando(true);
       try {
         const lista = await api.listarFaturasCartao(cid);
+        if (seq !== reqSeqRef.current) return;
         setFaturas(lista);
 
+        const atual = faturaSelecionadaRef.current;
         const alvoId =
           (preferirFaturaId && lista.some((f) => f.id === preferirFaturaId)
             ? preferirFaturaId
             : null) ??
-          (faturaSelecionadaId && lista.some((f) => f.id === faturaSelecionadaId)
-            ? faturaSelecionadaId
-            : null) ??
+          (atual && lista.some((f) => f.id === atual) ? atual : null) ??
           lista[0]?.id ??
           '';
 
+        faturaSelecionadaRef.current = alvoId;
         setFaturaSelecionadaId(alvoId);
 
         if (alvoId) {
           const det = await api.obterDetalhesFatura(alvoId);
+          if (seq !== reqSeqRef.current) return;
           setDetalhes(det);
           setMesDestinoMover(det.fatura.mesReferencia);
           setNovoMesRef(det.fatura.mesReferencia);
@@ -93,17 +101,26 @@ export function ModalGerenciarFaturas({
           setDetalhes(null);
         }
       } catch (err) {
-        onErro(err instanceof Error ? err.message : 'Erro ao carregar faturas do cartão.');
+        if (seq === reqSeqRef.current) {
+          onErro(err instanceof Error ? err.message : 'Erro ao carregar faturas do cartão.');
+        }
       } finally {
-        setCarregando(false);
+        if (seq === reqSeqRef.current) {
+          setCarregando(false);
+        }
       }
     },
-    [faturaSelecionadaId, onErro]
+    [onErro]
   );
 
   useEffect(() => {
-    void carregarFaturas(cartaoId, faturaInicialId);
-  }, [cartaoId, versaoRefresh, carregarFaturas, faturaInicialId]);
+    const preferir =
+      !faturaInicialAplicadaRef.current && cartaoId === cartaoInicial.id
+        ? faturaInicialId
+        : null;
+    faturaInicialAplicadaRef.current = true;
+    void carregarFaturas(cartaoId, preferir);
+  }, [cartaoId, versaoRefresh, carregarFaturas, faturaInicialId, cartaoInicial.id]);
 
   useEffect(() => {
     const disponiveis = todosCartoes.filter((c) => c.id !== cartaoId);
@@ -113,19 +130,29 @@ export function ModalGerenciarFaturas({
   }, [cartaoId, todosCartoes, cartaoDestinoId]);
 
   async function selecionarFatura(fid: string) {
+    faturaSelecionadaRef.current = fid;
     setFaturaSelecionadaId(fid);
     setPainelAcao('nenhum');
     if (!fid) {
       setDetalhes(null);
       return;
     }
+    const seq = ++reqSeqRef.current;
+    setCarregandoDetalhes(true);
     try {
       const det = await api.obterDetalhesFatura(fid);
+      if (seq !== reqSeqRef.current) return;
       setDetalhes(det);
       setMesDestinoMover(det.fatura.mesReferencia);
       setNovoMesRef(det.fatura.mesReferencia);
     } catch (err) {
-      onErro(err instanceof Error ? err.message : 'Erro ao abrir detalhes da fatura.');
+      if (seq === reqSeqRef.current) {
+        onErro(err instanceof Error ? err.message : 'Erro ao abrir detalhes da fatura.');
+      }
+    } finally {
+      if (seq === reqSeqRef.current) {
+        setCarregandoDetalhes(false);
+      }
     }
   }
 
@@ -291,6 +318,12 @@ export function ModalGerenciarFaturas({
                 );
               })}
             </div>
+
+            {carregandoDetalhes && (
+              <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                Carregando itens da fatura selecionada...
+              </div>
+            )}
 
             {detalhes && (
               <>

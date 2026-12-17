@@ -110,6 +110,61 @@ function diasDiferenca(hojeIso: string, alvoIso: string): number {
  * Calcula estatísticas anuais mês a mês com filtros de ano, origem (conta/cartão),
  * tipo de lançamento e comparação simultânea de até 3 categorias.
  */
+export interface TickEscalaGrafico {
+  fator: number;
+  valor: number;
+  label: string;
+}
+
+export interface EscalaGraficoMensal {
+  tetoCentavos: number;
+  ticks: TickEscalaGrafico[];
+}
+
+export function formatarValorCurtoGrafico(centavos: number): string {
+  if (centavos === 0) return 'R$ 0';
+  const abs = Math.abs(centavos);
+  const sinal = centavos < 0 ? '-' : '';
+  if (abs >= 100_000) {
+    const k = (abs / 100_000).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+    return `${sinal}R$ ${k}k`;
+  }
+  return `${sinal}R$ ${Math.round(abs / 100)}`;
+}
+
+/**
+ * Calcula teto arredondado e 5 marcas do eixo Y para o gráfico de evolução mensal.
+ */
+export function calcularEscalaGraficoMensal(
+  meses: PontoMesEstatistica[]
+): EscalaGraficoMensal {
+  let maxBruto = 0;
+  for (const m of meses) {
+    if (m.receitas > maxBruto) maxBruto = m.receitas;
+    if (m.despesas > maxBruto) maxBruto = m.despesas;
+  }
+
+  let tetoCentavos = 100_00; // R$ 100 mínimo
+  if (maxBruto > 0) {
+    const maxReais = maxBruto / 100;
+    const pot = Math.pow(10, Math.floor(Math.log10(maxReais)));
+    const degraus = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+    const escolhido = degraus.find((d) => d * pot >= maxReais) ?? 10;
+    tetoCentavos = Math.round(escolhido * pot * 100);
+  }
+
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((fator) => {
+    const valor = Math.round(tetoCentavos * fator);
+    return {
+      fator,
+      valor,
+      label: formatarValorCurtoGrafico(valor),
+    };
+  });
+
+  return { tetoCentavos, ticks };
+}
+
 export function calcularEstatisticasAnuais(params: {
   filtro: FiltroEstatisticasAnuais;
   lancamentos: LancamentoEnriquecido[];

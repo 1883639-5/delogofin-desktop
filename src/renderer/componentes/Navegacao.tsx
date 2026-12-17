@@ -9,7 +9,6 @@ import {
   IconHistory,
   IconHome,
   IconList,
-  IconLogoDelogoFin,
   IconMonitor,
   IconMoon,
   IconPlus,
@@ -103,7 +102,7 @@ export function Navegacao({
       <div className="brand-row">
         <div className="brand">
           <div className="brand-mark" title="DelogoFin Desktop">
-            <IconLogoDelogoFin size={19} />
+            <img src="./icon.png" alt="DelogoFin" className="brand-mark-img" />
           </div>
           {!recolhida && (
             <div>

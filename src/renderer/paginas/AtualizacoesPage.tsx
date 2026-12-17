@@ -1,7 +1,7 @@
 import { IconCheck, IconHistory } from '@/renderer/componentes/Icones';
 import { PainelAtualizacaoApp } from '@/renderer/componentes/PainelAtualizacaoApp';
 
-export const VERSAO_ATUAL_SISTEMA = '1.5.0';
+export const VERSAO_ATUAL_SISTEMA = '1.5.1';
 
 interface ItemChangelog {
   tipo: 'recurso' | 'melhoria' | 'correcao';
@@ -19,9 +19,35 @@ interface VersaoChangelog {
 
 const HISTORICO_VERSOES: readonly VersaoChangelog[] = [
   {
-    versao: 'v1.5.0',
+    versao: 'v1.5.1',
     data: 'Dezembro 2026',
     atual: true,
+    resumo:
+      'Correção na troca de faturas do gerenciador, novo logo oficial na barra lateral e barra de tarefas do Windows, e gráfico Evolução mês a mês com colunas lado a lado e escala de valores.',
+    itens: [
+      {
+        tipo: 'correcao',
+        titulo: 'Troca de faturas no Gerenciador de Faturas',
+        detalhe:
+          'Corrigido o bug que impedia alternar para outras faturas (ex.: jan/2027, fev/2027) no pop-up de cartões, permitindo conferir o extrato previsto de cada mês.',
+      },
+      {
+        tipo: 'correcao',
+        titulo: 'Novo logo na barra lateral e ícone oficial na Barra de Tarefas',
+        detalhe:
+          'Atualizados os ícones em public/ e o carregamento via nativeImage no Electron para exibir o novo logotipo DelogoFin também na barra de tarefas e no canto superior esquerdo.',
+      },
+      {
+        tipo: 'melhoria',
+        titulo: 'Gráfico Evolução mês a mês com colunas lado a lado e eixo Y',
+        detalhe:
+          'Despesas agora permanecem sempre em coral ao lado das receitas em verde, com escala de valores no eixo Y, rótulos no mês em destaque e resumo no cabeçalho.',
+      },
+    ],
+  },
+  {
+    versao: 'v1.5.0',
+    data: 'Dezembro 2026',
     resumo:
       'Filtro por conta bancária e cartão no Extrato, atualização automática direto pelo aplicativo via GitHub Releases e nova identidade visual do ícone DelogoFin no Windows e Android.',
     itens: [

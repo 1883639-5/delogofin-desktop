@@ -1,4 +1,4 @@
-import { app, BrowserWindow, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, nativeImage, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { StatusAtualizacaoApp, StatusSyncInfo } from '@/compartilhado/tipos';
@@ -12,14 +12,23 @@ if (process.platform === 'win32') {
   app.setAppUserModelId('com.delogofin.desktop');
 }
 
-function resolverCaminhoIcone(): string | undefined {
+function carregarIconeJanela(): Electron.NativeImage | undefined {
   const candidatos = [
     path.join(process.resourcesPath ?? '', 'app.asar.unpacked', 'build', 'icon.ico'),
+    path.join(process.resourcesPath ?? '', 'app.asar.unpacked', 'build', 'icon.png'),
     path.join(__dirname, '../../build/icon.ico'),
-    path.join(__dirname, '../../dist/icon.ico'),
     path.join(__dirname, '../../build/icon.png'),
+    path.join(__dirname, '../../dist/icon.ico'),
+    path.join(__dirname, '../../dist/icon.png'),
   ];
-  return candidatos.find((p) => fs.existsSync(p));
+  for (const caminho of candidatos) {
+    if (!fs.existsSync(caminho)) continue;
+    const img = nativeImage.createFromPath(caminho);
+    if (!img.isEmpty()) {
+      return img;
+    }
+  }
+  return undefined;
 }
 
 let janelaPrincipal: BrowserWindow | null = null;
@@ -45,7 +54,7 @@ function enviarStatusAtualizacaoParaJanela(status: StatusAtualizacaoApp): void {
 }
 
 function criarJanela(): void {
-  const icone = resolverCaminhoIcone();
+  const icone = carregarIconeJanela();
   janelaPrincipal = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -62,6 +71,10 @@ function criarJanela(): void {
       sandbox: true,
     },
   });
+
+  if (process.platform === 'win32' && icone) {
+    janelaPrincipal.setIcon(icone);
+  }
 
   // Abrir links externos no navegador padrão do Windows (nunca dentro do Electron)
   janelaPrincipal.webContents.setWindowOpenHandler(({ url }) => {
