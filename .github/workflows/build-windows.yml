@@ -2,6 +2,12 @@ name: Build Windows Installer (.exe)
 
 on:
   workflow_dispatch:
+    inputs:
+      publicar_release:
+        description: 'Publicar/anexar instalador (.exe + latest.yml) na Release da versão atual'
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -30,25 +36,32 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Garantir Release única no GitHub (evita race do electron-builder)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          name: DelogoFin ${{ github.ref_name }}
-          generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Compilar e publicar instalador Windows no GitHub Releases (tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Garantir Release única no GitHub (evita race com Android e falha do action-gh-release)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publicar_release) }}
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_DESTINO: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+        run: |
+          if [ -z "$TAG_DESTINO" ]; then
+            VERSION=$(node -p "require('./package.json').version" | tr -d '\r\n')
+            TAG_DESTINO="v${VERSION}"
+          fi
+          if ! gh release view "$TAG_DESTINO" >/dev/null 2>&1; then
+            gh release create "$TAG_DESTINO" --title "DelogoFin $TAG_DESTINO" --generate-notes || true
+          fi
+
+      - name: Compilar e publicar instalador Windows no GitHub Releases
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publicar_release) }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EP_GH_IGNORE_TIME: 'true'
         run: |
           npm run build
           npx electron-builder --win --publish always
 
       - name: Compilar instalador Windows (.exe) sem publicar Release (manual)
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') && !(github.event_name == 'workflow_dispatch' && inputs.publicar_release) }}
         run: npm run build:win
 
       - name: Publicar artefatos (.exe)
