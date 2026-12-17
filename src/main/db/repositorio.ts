@@ -1740,11 +1740,12 @@ export class RepositorioDelogoFin {
   public obterExtrato(
     mesReferencia: string,
     filtro: FiltroExtrato = 'todos',
-    busca = ''
+    busca = '',
+    origem = ''
   ): ResultadoExtrato {
     this.completarRecorrenciasSempre();
     const enriquecidos = this.listarLancamentosEnriquecidos();
-    return filtrarExtratoMes(enriquecidos, mesReferencia, filtro, busca);
+    return filtrarExtratoMes(enriquecidos, mesReferencia, filtro, busca, origem);
   }
 
   public obterResumoInicio(mesReferencia: string): ResumoInicio {

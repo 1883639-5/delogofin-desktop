@@ -13,6 +13,11 @@ files:
 asarUnpack:
   - "**/node_modules/better-sqlite3/**/*"
   - "build/icon.ico"
+publish:
+  provider: github
+  owner: 1883639-5
+  repo: delogofin-desktop
+  releaseType: release
 win:
   icon: build/icon.ico
   target:

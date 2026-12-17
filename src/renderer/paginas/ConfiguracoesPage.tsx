@@ -8,6 +8,7 @@ import type {
 import { formatarMoedaSemSimbolo, parsearCentavos } from '@/dominio/dinheiro';
 import { api } from '@/renderer/api';
 import { IconHistory, IconSync } from '@/renderer/componentes/Icones';
+import { PainelAtualizacaoApp } from '@/renderer/componentes/PainelAtualizacaoApp';
 import { VERSAO_ATUAL_SISTEMA } from '@/renderer/paginas/AtualizacoesPage';
 
 interface ConfiguracoesPageProps {
@@ -697,6 +698,12 @@ export function ConfiguracoesPage({
               </div>
             </form>
           </section>
+
+          <PainelAtualizacaoApp
+            versaoFallback={VERSAO_ATUAL_SISTEMA}
+            onNotificar={onAtualizado}
+            onErro={onErro}
+          />
         </div>
       </div>
     </>

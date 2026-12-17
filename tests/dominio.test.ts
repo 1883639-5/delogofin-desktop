@@ -400,5 +400,76 @@ describe('Bloqueio de exclusão, extrato e categorias padrão', () => {
     expect(filtrarExtratoMes(itens, '2026-12', 'todos').itens).toHaveLength(0);
     expect(filtrarExtratoMes(itens, '2027-01', 'parceladas').itens).toHaveLength(1);
     expect(filtrarExtratoMes(itens, '2027-01', 'todos', 'dell').itens).toHaveLength(1);
+    expect(filtrarExtratoMes(itens, '2027-01', 'todos', '', 'cartao:cc1').itens).toHaveLength(1);
+    expect(filtrarExtratoMes(itens, '2027-01', 'todos', '', 'conta:c1').itens).toHaveLength(0);
+  });
+
+  it('filtra extrato por conta bancária (origem e destino de transferência)', () => {
+    const base = {
+      data: '2026-12-10',
+      categoriaId: null,
+      classificacao: null,
+      status: 'confirmado' as const,
+      fonte: 'manual' as const,
+      grupoParcelasId: null,
+      parcelaNumero: null,
+      parcelaTotal: null,
+      recorrenciaId: null,
+      observacao: null,
+      createdAt: '2026-12-10T10:00:00Z',
+      mesAtribuido: '2026-12',
+      categoriaNome: null,
+      categoriaCor: null,
+      categoriaIcone: null,
+      cartaoId: null,
+      faturaId: null,
+      cartaoNome: null,
+      faturaMesReferencia: null,
+    };
+    const itens: LancamentoEnriquecido[] = [
+      {
+        ...base,
+        id: 'l-c1',
+        descricao: 'Supermercado',
+        valor: 15000,
+        tipo: 'despesa',
+        contaId: 'c1',
+        contaDestinoId: null,
+        contaNome: 'Nubank',
+        contaDestinoNome: null,
+      },
+      {
+        ...base,
+        id: 'l-c2',
+        descricao: 'Pix recebido',
+        valor: 50000,
+        tipo: 'receita',
+        contaId: 'c2',
+        contaDestinoId: null,
+        contaNome: 'Inter',
+        contaDestinoNome: null,
+      },
+      {
+        ...base,
+        id: 'l-tr',
+        descricao: 'Transferência para Inter',
+        valor: 20000,
+        tipo: 'transferencia',
+        contaId: 'c1',
+        contaDestinoId: 'c2',
+        contaNome: 'Nubank',
+        contaDestinoNome: 'Inter',
+      },
+    ];
+
+    const soC1 = filtrarExtratoMes(itens, '2026-12', 'todos', '', 'conta:c1');
+    expect(soC1.itens.map((x) => x.id)).toEqual(['l-c1', 'l-tr']);
+    expect(soC1.totalDespesas).toBe(15000);
+    expect(soC1.totalReceitas).toBe(0);
+
+    const soC2 = filtrarExtratoMes(itens, '2026-12', 'todos', '', 'conta:c2');
+    expect(soC2.itens.map((x) => x.id)).toEqual(['l-c2', 'l-tr']);
+    expect(soC2.totalReceitas).toBe(50000);
+    expect(soC2.totalDespesas).toBe(0);
   });
 });

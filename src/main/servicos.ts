@@ -6,7 +6,8 @@ import {
   mesRefSchema,
   salvarCredenciaisGoogleSchema,
 } from '@/compartilhado/esquemas';
-import type { StatusSyncInfo } from '@/compartilhado/tipos';
+import type { StatusAtualizacaoApp, StatusSyncInfo } from '@/compartilhado/tipos';
+import type { AdaptadorAtualizacaoApp } from '@/main/atualizador';
 import { RepositorioDelogoFin } from '@/main/db/repositorio';
 import { CofreCredenciais, type ProvedorCriptografia } from '@/main/seguranca/cofre';
 import { GoogleDriveClient } from '@/main/sync/googleDriveClient';
@@ -45,6 +46,33 @@ export interface OpcoesServicos {
   driveCustom?: AdaptadorDrive;
   iaCustom?: ClienteIaImportacao;
   iaConsultorCustom?: ClienteIaConsultor;
+  atualizador?: AdaptadorAtualizacaoApp;
+}
+
+function criarAtualizadorFallback(): AdaptadorAtualizacaoApp {
+  const statusBase: StatusAtualizacaoApp = {
+    estado: 'indisponivel',
+    versaoAtual: '1.5.0',
+    versaoDisponivel: null,
+    notasVersao: null,
+    progressoPercentual: 0,
+    mensagem:
+      'Atualização direta pelo app está disponível no DelogoFin instalado via Setup (.exe).',
+    verificadoEm: null,
+    suportado: false,
+    urlRelease: 'https://github.com/1883639-5/delogofin-desktop/releases',
+  };
+  return {
+    obterStatus: () => ({ ...statusBase }),
+    verificarAtualizacoes: async () => ({
+      ...statusBase,
+      verificadoEm: new Date().toISOString(),
+    }),
+    baixarAtualizacao: async () => ({ ...statusBase }),
+    instalarAtualizacao: async () => {
+      throw new Error('Instalação automática disponível apenas no aplicativo Windows instalado.');
+    },
+  };
 }
 
 /**
@@ -62,12 +90,14 @@ export class ServicosDelogoFin {
   private repo: RepositorioDelogoFin;
   private abrirNavegador: (url: string) => Promise<void> | void;
   private driveClient: GoogleDriveClient | null = null;
+  private atualizador: AdaptadorAtualizacaoApp;
 
   constructor(opcoes: OpcoesServicos) {
     fs.mkdirSync(opcoes.diretorioDados, { recursive: true });
     this.caminhoBanco = path.join(opcoes.diretorioDados, 'delogofin.db');
     this.cofre = new CofreCredenciais(opcoes.diretorioDados, opcoes.cripto);
     this.abrirNavegador = opcoes.abrirNavegador;
+    this.atualizador = opcoes.atualizador ?? criarAtualizadorFallback();
 
     this.repo = new RepositorioDelogoFin(this.caminhoBanco, undefined, () => {
       this.sync?.notificarAlteracaoLocal();
@@ -155,7 +185,7 @@ export class ServicosDelogoFin {
     this.repo.fechar();
   }
 
-  public criarApi(): Omit<DelogoFinAPI, 'aoMudarStatusSync'> {
+  public criarApi(): Omit<DelogoFinAPI, 'aoMudarStatusSync' | 'aoMudarStatusAtualizacao'> {
     return {
       obterResumoInicio: async (mesReferencia) => {
         const mes = mesRefSchema.parse(mesReferencia);
@@ -191,10 +221,10 @@ export class ServicosDelogoFin {
         };
       },
 
-      obterExtrato: async (mesReferencia, filtro, busca = '') => {
+      obterExtrato: async (mesReferencia, filtro, busca = '', origem = '') => {
         const mes = mesRefSchema.parse(mesReferencia);
         const f = filtroExtratoSchema.parse(filtro);
-        return this.repo.obterExtrato(mes, f, busca);
+        return this.repo.obterExtrato(mes, f, busca, origem);
       },
 
       listarContas: async () => this.repo.listarContas(),
@@ -525,6 +555,11 @@ export class ServicosDelogoFin {
           codigoPareamento,
         };
       },
+
+      obterStatusAtualizacao: async () => this.atualizador.obterStatus(),
+      verificarAtualizacoes: async () => this.atualizador.verificarAtualizacoes(),
+      baixarAtualizacao: async () => this.atualizador.baixarAtualizacao(),
+      instalarAtualizacao: async () => this.atualizador.instalarAtualizacao(),
     };
   }
 }

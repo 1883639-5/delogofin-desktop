@@ -13,6 +13,7 @@ Thumbs.db
 coverage/
 mobile/node_modules/
 mobile/dist/
+mobile/release/
 mobile/android/app/build/
 mobile/android/.gradle/
 mobile/android/local.properties

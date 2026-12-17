@@ -22,7 +22,7 @@ async function chamarHttp<T>(metodo: string, ...args: unknown[]): Promise<T> {
 function criarFallbackDevHttp(): DelogoFinAPI {
   return new Proxy({} as DelogoFinAPI, {
     get(_target, prop: string) {
-      if (prop === 'aoMudarStatusSync') {
+      if (prop === 'aoMudarStatusSync' || prop === 'aoMudarStatusAtualizacao') {
         return undefined;
       }
       return (...args: unknown[]) => chamarHttp(prop, ...args);

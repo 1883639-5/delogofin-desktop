@@ -18,12 +18,26 @@ export function filtrarExtratoMes(
   lancamentos: LancamentoEnriquecido[],
   mesReferencia: string,
   filtro: FiltroExtrato,
-  busca = ''
+  busca = '',
+  origem = ''
 ): ResultadoExtrato {
   const termo = busca.trim().toLowerCase();
+  const origemLimpa = origem.trim();
 
   const itens = lancamentos
     .filter((l) => l.mesAtribuido === mesReferencia)
+    .filter((l) => {
+      if (!origemLimpa || origemLimpa === 'todas') return true;
+      if (origemLimpa.startsWith('conta:')) {
+        const contaId = origemLimpa.slice('conta:'.length);
+        return l.contaId === contaId || l.contaDestinoId === contaId;
+      }
+      if (origemLimpa.startsWith('cartao:')) {
+        const cartaoId = origemLimpa.slice('cartao:'.length);
+        return l.cartaoId === cartaoId;
+      }
+      return true;
+    })
     .filter((l) => {
       switch (filtro) {
         case 'todos':

@@ -2,7 +2,7 @@ import { ipcMain } from 'electron';
 import type { DelogoFinAPI } from '@/compartilhado/api';
 import { ZodError } from 'zod';
 
-type MetodoApi = keyof Omit<DelogoFinAPI, 'aoMudarStatusSync'>;
+type MetodoApi = keyof Omit<DelogoFinAPI, 'aoMudarStatusSync' | 'aoMudarStatusAtualizacao'>;
 
 function formatarErroSeguro(err: unknown): string {
   if (err instanceof ZodError) {
@@ -15,7 +15,7 @@ function formatarErroSeguro(err: unknown): string {
 }
 
 export function registrarHandlersIpc(
-  api: Omit<DelogoFinAPI, 'aoMudarStatusSync'>
+  api: Omit<DelogoFinAPI, 'aoMudarStatusSync' | 'aoMudarStatusAtualizacao'>
 ): void {
   const metodos = Object.keys(api) as MetodoApi[];
 

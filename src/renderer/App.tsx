@@ -430,6 +430,8 @@ export function App() {
                 mesReferencia={mesReferencia}
                 onMudarMes={setMesReferencia}
                 categorias={categorias}
+                contas={resumo.contas}
+                cartoes={resumo.cartoes}
                 versaoRefresh={versaoRefresh}
                 onTrocarCategoria={trocarCategoriaRapida}
                 onConfirmarLancamento={abrirConfirmarLancamento}

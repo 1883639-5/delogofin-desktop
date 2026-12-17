@@ -1,8 +1,9 @@
 import { app, BrowserWindow, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { StatusSyncInfo } from '@/compartilhado/tipos';
+import type { StatusAtualizacaoApp, StatusSyncInfo } from '@/compartilhado/tipos';
 import type { ProvedorCriptografia } from '@/main/seguranca/cofre';
+import { GerenciadorAtualizacaoElectron } from '@/main/atualizador';
 import { ServicosDelogoFin } from '@/main/servicos';
 import { registrarHandlersIpc } from '@/main/ipc';
 
@@ -34,6 +35,12 @@ const criptoElectron: ProvedorCriptografia = {
 function enviarStatusSyncParaJanela(status: StatusSyncInfo): void {
   if (janelaPrincipal && !janelaPrincipal.isDestroyed()) {
     janelaPrincipal.webContents.send('delogofin:status-sync', status);
+  }
+}
+
+function enviarStatusAtualizacaoParaJanela(status: StatusAtualizacaoApp): void {
+  if (janelaPrincipal && !janelaPrincipal.isDestroyed()) {
+    janelaPrincipal.webContents.send('delogofin:status-atualizacao', status);
   }
 }
 
@@ -91,11 +98,22 @@ if (!gotLock) {
   app.whenReady().then(() => {
     const diretorioDados = path.join(app.getPath('userData'), 'dados');
 
+    const atualizador = new GerenciadorAtualizacaoElectron({
+      aoMudarStatus: enviarStatusAtualizacaoParaJanela,
+      antesDeInstalar: async () => {
+        if (!encerrando && servicos) {
+          encerrando = true;
+          await servicos.encerrarComSync();
+        }
+      },
+    });
+
     servicos = new ServicosDelogoFin({
       diretorioDados,
       cripto: criptoElectron,
       abrirNavegador: (url) => shell.openExternal(url),
       aoMudarStatusSync: enviarStatusSyncParaJanela,
+      atualizador,
     });
 
     registrarHandlersIpc(servicos.criarApi());

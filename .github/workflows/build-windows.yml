@@ -6,6 +6,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -27,7 +30,16 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Compilar app e gerar instalador Windows (.exe)
+      - name: Compilar e publicar instalador Windows no GitHub Releases (tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm run build
+          npx electron-builder --win --publish always
+
+      - name: Compilar instalador Windows (.exe) sem publicar Release (manual)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: npm run build:win
 
       - name: Publicar artefatos (.exe)
@@ -37,3 +49,5 @@ jobs:
           path: |
             release/*.exe
             release/*.blockmap
+            release/latest.yml
+          if-no-files-found: warn

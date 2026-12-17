@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DelogoFinAPI } from '@/compartilhado/api';
-import type { StatusSyncInfo } from '@/compartilhado/tipos';
+import type { StatusAtualizacaoApp, StatusSyncInfo } from '@/compartilhado/tipos';
 
 async function invocar<T>(canal: string, ...args: unknown[]): Promise<T> {
   const res = (await ipcRenderer.invoke(canal, ...args)) as
@@ -14,7 +14,8 @@ async function invocar<T>(canal: string, ...args: unknown[]): Promise<T> {
 
 const api: DelogoFinAPI = {
   obterResumoInicio: (mes) => invocar('delogofin:obterResumoInicio', mes),
-  obterExtrato: (mes, filtro, busca) => invocar('delogofin:obterExtrato', mes, filtro, busca),
+  obterExtrato: (mes, filtro, busca, origem) =>
+    invocar('delogofin:obterExtrato', mes, filtro, busca, origem),
 
   listarContas: () => invocar('delogofin:listarContas'),
   criarConta: (dados) => invocar('delogofin:criarConta', dados),
@@ -118,6 +119,11 @@ const api: DelogoFinAPI = {
   restaurarBackupRemoto: (backupId) => invocar('delogofin:restaurarBackupRemoto', backupId),
   obterPareamentoMobile: () => invocar('delogofin:obterPareamentoMobile'),
 
+  obterStatusAtualizacao: () => invocar('delogofin:obterStatusAtualizacao'),
+  verificarAtualizacoes: () => invocar('delogofin:verificarAtualizacoes'),
+  baixarAtualizacao: () => invocar('delogofin:baixarAtualizacao'),
+  instalarAtualizacao: () => invocar('delogofin:instalarAtualizacao'),
+
   aoMudarStatusSync: (callback: (status: StatusSyncInfo) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, status: StatusSyncInfo) => {
       callback(status);
@@ -125,6 +131,16 @@ const api: DelogoFinAPI = {
     ipcRenderer.on('delogofin:status-sync', listener);
     return () => {
       ipcRenderer.removeListener('delogofin:status-sync', listener);
+    };
+  },
+
+  aoMudarStatusAtualizacao: (callback: (status: StatusAtualizacaoApp) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, status: StatusAtualizacaoApp) => {
+      callback(status);
+    };
+    ipcRenderer.on('delogofin:status-atualizacao', listener);
+    return () => {
+      ipcRenderer.removeListener('delogofin:status-atualizacao', listener);
     };
   },
 };

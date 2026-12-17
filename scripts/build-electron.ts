@@ -12,7 +12,7 @@ async function main() {
       platform: 'node',
       format: 'cjs',
       target: 'node22',
-      external: ['electron', 'better-sqlite3', 'pdfjs-dist'],
+      external: ['electron', 'better-sqlite3', 'pdfjs-dist', 'electron-updater'],
       alias: { '@': path.join(root, 'src') },
       sourcemap: false,
     }),

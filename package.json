@@ -1,6 +1,6 @@
 {
   "name": "delogofin-desktop",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "DelogoFin — Controle financeiro pessoal desktop com SQLite local, sincronização via Google Drive e Consultor de IA",
   "private": true,
   "main": "dist-electron/main/index.js",
@@ -26,6 +26,7 @@
     "@fontsource/instrument-sans": "^5.2.5",
     "@google/genai": "^3.7.0",
     "better-sqlite3": "^11.10.0",
+    "electron-updater": "^6.8.11",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

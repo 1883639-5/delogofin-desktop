@@ -13,6 +13,7 @@ import type {
   ProjecaoMesFuturo,
   RelatorioDesempenhoMes,
   ResumoInicio,
+  StatusAtualizacaoApp,
   StatusSyncInfo,
 } from './tipos';
 import type { ResultadoExtrato } from '@/dominio/extrato';
@@ -63,7 +64,8 @@ export interface DelogoFinAPI {
   obterExtrato: (
     mesReferencia: string,
     filtro: FiltroExtrato,
-    busca?: string
+    busca?: string,
+    origem?: string
   ) => Promise<ResultadoExtrato>;
 
   // Contas
@@ -208,6 +210,13 @@ export interface DelogoFinAPI {
     codigoPareamento: string | null;
   }>;
 
+  // Auto-update do aplicativo (GitHub Releases)
+  obterStatusAtualizacao: () => Promise<StatusAtualizacaoApp>;
+  verificarAtualizacoes: () => Promise<StatusAtualizacaoApp>;
+  baixarAtualizacao: () => Promise<StatusAtualizacaoApp>;
+  instalarAtualizacao: () => Promise<void>;
+
   // Eventos em tempo real (somente Electron)
   aoMudarStatusSync?: (callback: (status: StatusSyncInfo) => void) => () => void;
+  aoMudarStatusAtualizacao?: (callback: (status: StatusAtualizacaoApp) => void) => () => void;
 }

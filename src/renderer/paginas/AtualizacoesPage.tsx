@@ -1,6 +1,7 @@
 import { IconCheck, IconHistory } from '@/renderer/componentes/Icones';
+import { PainelAtualizacaoApp } from '@/renderer/componentes/PainelAtualizacaoApp';
 
-export const VERSAO_ATUAL_SISTEMA = '1.4.0';
+export const VERSAO_ATUAL_SISTEMA = '1.5.0';
 
 interface ItemChangelog {
   tipo: 'recurso' | 'melhoria' | 'correcao';
@@ -18,9 +19,35 @@ interface VersaoChangelog {
 
 const HISTORICO_VERSOES: readonly VersaoChangelog[] = [
   {
-    versao: 'v1.4.0',
+    versao: 'v1.5.0',
     data: 'Dezembro 2026',
     atual: true,
+    resumo:
+      'Filtro por conta bancária e cartão no Extrato, atualização automática direto pelo aplicativo via GitHub Releases e nova identidade visual do ícone DelogoFin no Windows e Android.',
+    itens: [
+      {
+        tipo: 'recurso',
+        titulo: 'Filtro por Conta Bancária, Carteira e Cartão de Crédito no Extrato',
+        detalhe:
+          'Novo seletor na página de Extrato permitindo visualizar isoladamente os lançamentos de um banco específico, da Carteira ou de um cartão de crédito, com recálculo instantâneo dos totais filtrados.',
+      },
+      {
+        tipo: 'recurso',
+        titulo: 'Atualização Automática Direto pelo Aplicativo (GitHub Releases)',
+        detalhe:
+          'Novo painel em Configurações e na aba Atualizações para verificar novas versões, acompanhar o progresso de download e instalar/reiniciar com 1 clique, sem precisar baixar instaladores manualmente.',
+      },
+      {
+        tipo: 'melhoria',
+        titulo: 'Novo Ícone Oficial Minimalista (Emblema D + Gráfico Ascendente)',
+        detalhe:
+          'Identidade visual unificada aplicada ao aplicativo Windows (.ico/.png), ao app Android (ícones adaptativos em todas as densidades) e à página pública oficial do DelogoFin no GitHub.',
+      },
+    ],
+  },
+  {
+    versao: 'v1.4.0',
+    data: 'Dezembro 2026',
     resumo:
       'Redesign completo estilo Code & Chill (modelos Embrix e Fusão DelogoFin), gráficos e saldos animados, correção de parceladas no Calendário e lista detalhada de lançamentos por categoria nas Estatísticas.',
     itens: [
@@ -226,6 +253,8 @@ export function AtualizacoesPage() {
           </span>
         </div>
       </header>
+
+      <PainelAtualizacaoApp versaoFallback={VERSAO_ATUAL_SISTEMA} />
 
       <div className="banner sucesso">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

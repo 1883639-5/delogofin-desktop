@@ -1,5 +1,9 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  aplicarIconesAndroid,
   gerarMainActivityJava,
   gerarOAuthLoopbackPluginJava,
   gerarQuickAddWidgetProviderJava,
@@ -81,5 +85,29 @@ describe('configurar-android-nativo', () => {
     expect(recursos['layout/widget_quick_add.xml']).toContain('btn_widget_cartao');
     expect(recursos['drawable/widget_bg.xml']).toBeTruthy();
     expect(recursos['drawable/ic_widget_card.xml']).toBeTruthy();
+    expect(recursos['values/ic_launcher_background.xml']).toContain('#0F1519');
+    expect(recursos['mipmap-anydpi-v26/ic_launcher.xml']).toContain('@mipmap/ic_launcher_foreground');
+    expect(recursos['mipmap-anydpi-v26/ic_launcher_round.xml']).toContain('@mipmap/ic_launcher_foreground');
+  });
+
+  it('copia ícones PNG oficiais para res/mipmap-* e remove foreground vetorial padrão', () => {
+    const tmpRes = fs.mkdtempSync(path.join(os.tmpdir(), 'delogofin-icons-'));
+    try {
+      const drawableDir = path.join(tmpRes, 'drawable-v24');
+      fs.mkdirSync(drawableDir, { recursive: true });
+      const antigoXml = path.join(drawableDir, 'ic_launcher_foreground.xml');
+      fs.writeFileSync(antigoXml, '<vector />', 'utf8');
+
+      const origemIcons = path.resolve(process.cwd(), 'assets/android-icons');
+      const copiados = aplicarIconesAndroid(origemIcons, tmpRes);
+
+      expect(copiados).toBe(15);
+      expect(fs.existsSync(antigoXml)).toBe(false);
+      expect(fs.existsSync(path.join(tmpRes, 'mipmap-xxxhdpi', 'ic_launcher.png'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpRes, 'mipmap-xxxhdpi', 'ic_launcher_round.png'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpRes, 'mipmap-xxxhdpi', 'ic_launcher_foreground.png'))).toBe(true);
+    } finally {
+      fs.rmSync(tmpRes, { recursive: true, force: true });
+    }
   });
 });

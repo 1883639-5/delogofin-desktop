@@ -349,3 +349,25 @@ export interface ProjecaoMesFuturo {
   resumoTexto: string;
   prioridades: ItemProjecaoCompromisso[];
 }
+
+export type EstadoAtualizacaoApp =
+  | 'ocioso'
+  | 'verificando'
+  | 'disponivel'
+  | 'atualizado'
+  | 'baixando'
+  | 'pronto'
+  | 'indisponivel'
+  | 'erro';
+
+export interface StatusAtualizacaoApp {
+  estado: EstadoAtualizacaoApp;
+  versaoAtual: string;
+  versaoDisponivel: string | null;
+  notasVersao: string | null;
+  progressoPercentual: number;
+  mensagem: string | null;
+  verificadoEm: string | null;
+  suportado: boolean;
+  urlRelease: string;
+}

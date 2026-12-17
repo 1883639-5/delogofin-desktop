@@ -467,7 +467,63 @@ export function gerarRecursosXmlWidget() {
         android:pathData="M20,4H4C2.89,4 2.01,4.89 2.01,6L2,18C2,19.11 2.89,20 4,20H20C21.11,20 22,19.11 22,18V6C22,4.89 21.11,4 20,4ZM20,18H4V12H20V18ZM20,8H4V6H20V8Z" />
 </vector>
 `,
+    'values/ic_launcher_background.xml': `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0F1519</color>
+</resources>
+`,
+    'mipmap-anydpi-v26/ic_launcher.xml': `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+</adaptive-icon>
+`,
+    'mipmap-anydpi-v26/ic_launcher_round.xml': `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+</adaptive-icon>
+`,
   };
+}
+
+/**
+ * Copia os ícones PNG oficiais do DelogoFin (`mobile/assets/android-icons/mipmap-*`)
+ * para `android/app/src/main/res/`, substituindo o ícone genérico do Capacitor.
+ * @param {string} origemIconsDir
+ * @param {string} resDir
+ * @returns {number} quantidade de arquivos copiados
+ */
+export function aplicarIconesAndroid(origemIconsDir, resDir) {
+  if (!fs.existsSync(origemIconsDir)) {
+    return 0;
+  }
+  let copiados = 0;
+  const densidades = fs.readdirSync(origemIconsDir, { withFileTypes: true });
+  for (const entrada of densidades) {
+    if (!entrada.isDirectory()) continue;
+    const pastaOrigem = path.join(origemIconsDir, entrada.name);
+    const pastaDestino = path.join(resDir, entrada.name);
+    fs.mkdirSync(pastaDestino, { recursive: true });
+
+    for (const arquivo of fs.readdirSync(pastaOrigem)) {
+      if (!arquivo.endsWith('.png')) continue;
+      fs.copyFileSync(path.join(pastaOrigem, arquivo), path.join(pastaDestino, arquivo));
+      copiados++;
+    }
+  }
+
+  // Remove o foreground vetorial padrão do Capacitor caso exista em drawable-v24/drawable
+  for (const antigo of [
+    path.join(resDir, 'drawable', 'ic_launcher_foreground.xml'),
+    path.join(resDir, 'drawable-v24', 'ic_launcher_foreground.xml'),
+  ]) {
+    if (fs.existsSync(antigo)) {
+      fs.rmSync(antigo, { force: true });
+    }
+  }
+
+  return copiados;
 }
 
 const ehExecucaoDireta =
@@ -514,7 +570,7 @@ if (ehExecucaoDireta) {
     'utf8'
   );
 
-  // 4. Recursos XML do Widget 2x1
+  // 4. Recursos XML do Widget 2x1 e Adaptive Icon
   const resDir = path.join(androidMainDir, 'res');
   const recursos = gerarRecursosXmlWidget();
   for (const [relPath, conteudo] of Object.entries(recursos)) {
@@ -523,5 +579,11 @@ if (ehExecucaoDireta) {
     fs.writeFileSync(destino, conteudo, 'utf8');
   }
 
-  console.log('Configuração nativa Android (OAuth Loopback + Widget 2x1) aplicada com sucesso.');
+  // 5. Ícones oficiais do DelogoFin (substitui o ícone genérico do Capacitor)
+  const origemIconsDir = path.resolve(process.cwd(), 'assets/android-icons');
+  const totalIcones = aplicarIconesAndroid(origemIconsDir, resDir);
+
+  console.log(
+    `Configuração nativa Android (OAuth Loopback + Widget 2x1 + ${totalIcones} ícones DelogoFin) aplicada com sucesso.`
+  );
 }
