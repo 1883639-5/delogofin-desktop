@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      anexar_release_tag:
+        description: 'Tag de Release existente para anexar o APK público (ex.: v1.5.0)'
+        required: false
+        type: string
+        default: ''
   push:
     tags:
       - 'v*'
@@ -76,10 +81,11 @@ jobs:
           mkdir -p mobile/release
           cp mobile/android/app/build/outputs/apk/debug/app-debug.apk mobile/release/DelogoFin-Mobile.apk
 
-      - name: Anexar APK ao GitHub Release (em tags)
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Anexar APK ao GitHub Release (em tags ou tag informada)
+        if: ${{ startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.anexar_release_tag != '' && !inputs.usar_credenciais_privadas) }}
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.anexar_release_tag || github.ref_name }}
           files: mobile/release/DelogoFin-Mobile.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
