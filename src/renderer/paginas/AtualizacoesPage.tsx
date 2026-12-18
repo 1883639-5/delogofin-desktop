@@ -1,7 +1,7 @@
 import { IconCheck, IconHistory } from '@/renderer/componentes/Icones';
 import { PainelAtualizacaoApp } from '@/renderer/componentes/PainelAtualizacaoApp';
 
-export const VERSAO_ATUAL_SISTEMA = '1.5.1';
+export const VERSAO_ATUAL_SISTEMA = '1.5.2';
 
 interface ItemChangelog {
   tipo: 'recurso' | 'melhoria' | 'correcao';
@@ -19,9 +19,41 @@ interface VersaoChangelog {
 
 const HISTORICO_VERSOES: readonly VersaoChangelog[] = [
   {
-    versao: 'v1.5.1',
+    versao: 'v1.5.2',
     data: 'Dezembro 2026',
     atual: true,
+    resumo:
+      'Sincronização da fatura aberta real e hierarquia de categorias para o app Mobile, separação de Contas Bancárias & Carteira e Faturas Abertas no Início do celular, seletor de categorias limpo e atualização direta de APK pelo app.',
+    itens: [
+      {
+        tipo: 'correcao',
+        titulo: 'Sincronização da fatura aberta real e hierarquia de categorias no Drive',
+        detalhe:
+          'A ponte Mobile passou a enviar a fatura ativa a pagar (faturaParaPagar) em vez de uma fatura já quitada do mês, além do parentId das categorias.',
+      },
+      {
+        tipo: 'melhoria',
+        titulo: 'Início do Mobile separado em Contas Bancárias & Carteira e Faturas Abertas',
+        detalhe:
+          'Grade de 2 colunas exibindo todas as contas bancárias e Carteira visíveis na tela, com seção dedicada de Faturas Abertas mostrando total aberto, vencimento, status e barra de limite.',
+      },
+      {
+        tipo: 'correcao',
+        titulo: 'Seletor de categorias limpo e agrupado no Mobile',
+        detalhe:
+          'Removidos os identificadores técnicos em inglês dos ícones e agrupadas as subcategorias sob suas categorias principais, igual ao Desktop.',
+      },
+      {
+        tipo: 'recurso',
+        titulo: 'Atualização direta de APK pelo app Mobile',
+        detalhe:
+          'Novo verificador e instalador de atualizações no menu do Drive do aplicativo Android com barra de progresso.',
+      },
+    ],
+  },
+  {
+    versao: 'v1.5.1',
+    data: 'Dezembro 2026',
     resumo:
       'Correção na troca de faturas do gerenciador, novo logo oficial na barra lateral e barra de tarefas do Windows, e gráfico Evolução mês a mês com colunas lado a lado e escala de valores.',
     itens: [

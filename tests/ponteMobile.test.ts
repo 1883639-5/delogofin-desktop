@@ -331,4 +331,97 @@ describe('ponteMobile — Desktop <-> Mobile', () => {
     expect(env.metas[0].valorAtual).toBe(500000);
     expect(env.dividas[0].saldo).toBe(150000);
   });
+
+  it('exporta parentId nas categorias e usa faturaParaPagar quando faturaAtual já está paga', () => {
+    const env = criarAmbienteEmMemoria();
+    const baseResumo = env.repo.obterResumoInicio('2026-12');
+    env.repo.obterResumoInicio = (mesReferencia: string) => ({
+      ...baseResumo,
+      mesReferencia,
+      cartoes: [
+        {
+          id: 'cc-1',
+          nome: 'Bradesco',
+          banco: 'bradesco',
+          bandeira: 'visa',
+          limite: 500000,
+          diaFechamento: 28,
+          diaVencimento: 10,
+          contaPagamentoId: 'cta-1',
+          createdAt: '2026-01-01T00:00:00Z',
+          limiteCalculado: {
+            cartaoId: 'cc-1',
+            limite: 500000,
+            comprometido: 178856,
+            disponivel: 321144,
+            percentualUsado: 35.8,
+          },
+          faturaAtual: {
+            id: 'fat-dez',
+            cartaoId: 'cc-1',
+            mesReferencia: '2026-12',
+            fechamento: '2026-11-28',
+            vencimento: '2026-12-10',
+            status: 'paga',
+            createdAt: '2026-11-01T00:00:00Z',
+            totalCompras: 204476,
+            totalEstornos: 0,
+            totalLiquido: 204476,
+            totalPago: 204476,
+            restante: 0,
+          },
+          faturaParaPagar: {
+            id: 'fat-jan',
+            cartaoId: 'cc-1',
+            mesReferencia: '2027-01',
+            fechamento: '2026-12-28',
+            vencimento: '2027-01-10',
+            status: 'aberta',
+            createdAt: '2026-12-01T00:00:00Z',
+            totalCompras: 178856,
+            totalEstornos: 0,
+            totalLiquido: 178856,
+            totalPago: 0,
+            restante: 178856,
+          },
+          proximasFaturas: [],
+        },
+      ],
+    });
+    env.repo.listarCategorias = () => [
+      {
+        id: 'cat-pai',
+        parentId: null,
+        nome: 'Alimentação',
+        tipo: 'despesa',
+        icone: 'utensils',
+        cor: '#1f8a6e',
+        classificacao: 'essencial',
+        limiteMensal: null,
+        padrao: true,
+      },
+      {
+        id: 'cat-filha',
+        parentId: 'cat-pai',
+        nome: 'Delivery',
+        tipo: 'despesa',
+        icone: 'bike',
+        cor: '#1f8a6e',
+        classificacao: 'superfluo',
+        limiteMensal: null,
+        padrao: true,
+      },
+    ];
+
+    const resumo = gerarResumoMobile(env.repo, env.consultor);
+
+    expect(resumo.cartoes).toHaveLength(1);
+    expect(resumo.cartoes[0].faturaAtualValor).toBe(178856);
+    expect(resumo.cartoes[0].faturaAtualVencimento).toBe('2027-01-10');
+    expect(resumo.cartoes[0].faturaAtualMesReferencia).toBe('2027-01');
+    expect(resumo.cartoes[0].faturaStatus).toBe('aberta');
+
+    expect(resumo.categorias.find((c) => c.id === 'cat-pai')?.parentId).toBeNull();
+    expect(resumo.categorias.find((c) => c.id === 'cat-filha')?.parentId).toBe('cat-pai');
+  });
 });

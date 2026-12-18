@@ -33,11 +33,13 @@ export interface CartaoMobile {
   percentualUsado: number;
   faturaAtualValor: number; // centavos
   faturaAtualVencimento: string | null; // AAAA-MM-DD
+  faturaAtualMesReferencia?: string | null; // AAAA-MM
   faturaStatus: 'aberta' | 'fechada' | 'paga' | null;
 }
 
 export interface CategoriaMobile {
   id: string;
+  parentId?: string | null;
   nome: string;
   tipo: 'receita' | 'despesa';
   icone: string;

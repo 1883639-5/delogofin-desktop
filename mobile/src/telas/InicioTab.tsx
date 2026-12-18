@@ -3,6 +3,7 @@ import {
   formatarBRLCompactoVisivel,
   formatarBRLVisivel,
   formatarDiaMes,
+  formatarMesCurto,
   obterCorBanco,
   obterSiglaBanco,
 } from '@/dominio/formatacao';
@@ -45,6 +46,11 @@ export const InicioTab: React.FC<InicioTabProps> = ({
 
   const larguraSeg = (pct: number) => `${Math.min(100, Math.max(0, pct))}%`;
   const recentes = lancamentos.slice(0, 4);
+  const contasOrdenadas = [
+    ...contas.filter((c) => c.tipo !== 'carteira'),
+    ...contas.filter((c) => c.tipo === 'carteira'),
+  ];
+  const totalFaturasAbertas = cartoes.reduce((acc, cc) => acc + cc.faturaAtualValor, 0);
 
   return (
     <div className="tab-fade">
@@ -153,61 +159,126 @@ export const InicioTab: React.FC<InicioTabProps> = ({
         </div>
       )}
 
-      {/* Carrossel Contas & Cartões */}
+      {/* Contas Bancárias & Carteira */}
       <div className="section-head">
-        <h2>Contas &amp; Cartões</h2>
-        <span>{contas.length + cartoes.length} ativos</span>
+        <h2>Contas Bancárias &amp; Carteira</h2>
+        <span>
+          {contasOrdenadas.length} {contasOrdenadas.length === 1 ? 'conta' : 'contas'}
+        </span>
       </div>
 
-      <div className="accounts-row">
-        {contas.map((conta) => (
-          <div key={conta.id} className="acc-chip">
-            <div className="acc-chip-top">
-              <span
-                className="bank-badge"
-                style={{ background: obterCorBanco(conta.banco) }}
-              >
-                {obterSiglaBanco(conta.banco, conta.nome)}
-              </span>
-              <span className="acc-type">
-                {conta.tipo === 'carteira'
-                  ? 'Espécie'
-                  : conta.tipo === 'poupanca'
-                    ? 'Reserva'
-                    : 'Corrente'}
-              </span>
-            </div>
-            <div className="acc-name">{conta.nome}</div>
-            <div className="acc-val num">{brl(conta.saldoConfirmado)}</div>
-          </div>
-        ))}
-
-        {cartoes.map((cartao) => (
-          <div key={cartao.id} className="acc-chip">
-            <div className="acc-chip-top">
-              <span
-                className="bank-badge"
-                style={{ background: obterCorBanco(cartao.banco) }}
-              >
-                {obterSiglaBanco(cartao.banco, cartao.nome)}
-              </span>
-              <span className="acc-type" style={{ color: 'var(--card-color)' }}>
-                Fatura
-              </span>
-            </div>
-            <div className="acc-name">{cartao.nome}</div>
-            <div className="acc-val num" style={{ color: 'var(--card-color)' }}>
-              {brl(cartao.faturaAtualValor)}
-            </div>
-            <div className="card-limit-bar">
+      {contasOrdenadas.length === 0 ? (
+        <div className="empty-card">Nenhuma conta sincronizada ainda.</div>
+      ) : (
+        <div className="accounts-grid">
+          {contasOrdenadas.map((conta) => (
+            <div key={conta.id} className="acc-chip">
+              <div className="acc-chip-top">
+                <span
+                  className="bank-badge"
+                  style={{ background: obterCorBanco(conta.banco) }}
+                >
+                  {obterSiglaBanco(conta.banco, conta.nome)}
+                </span>
+                <span className="acc-type">
+                  {conta.tipo === 'carteira'
+                    ? 'Carteira'
+                    : conta.tipo === 'poupanca'
+                      ? 'Reserva'
+                      : 'Corrente'}
+                </span>
+              </div>
+              <div className="acc-name">{conta.nome}</div>
               <div
-                className="card-limit-fill"
-                style={{ width: `${Math.min(100, cartao.percentualUsado)}%` }}
-              />
+                className={`acc-val num ${conta.saldoConfirmado < 0 ? 'negativo' : ''}`}
+              >
+                {brl(conta.saldoConfirmado)}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
+      )}
+
+      {/* Faturas Abertas */}
+      <div className="section-head">
+        <h2>Faturas Abertas</h2>
+        <span className="num" style={{ color: 'var(--card-color)' }}>
+          {brl(totalFaturasAbertas)}
+        </span>
       </div>
+
+      {cartoes.length === 0 ? (
+        <div className="empty-card">Nenhum cartão cadastrado.</div>
+      ) : (
+        <div className="invoices-list">
+          {cartoes.map((cartao) => {
+            const statusClasse =
+              cartao.faturaStatus === 'fechada'
+                ? 'fechada'
+                : cartao.faturaStatus === 'paga'
+                  ? 'paga'
+                  : 'aberta';
+            const statusTexto =
+              cartao.faturaStatus === 'fechada'
+                ? 'Fechada'
+                : cartao.faturaStatus === 'paga'
+                  ? 'Paga'
+                  : 'Aberta';
+            const subtituloFatura = [
+              cartao.faturaAtualMesReferencia
+                ? formatarMesCurto(cartao.faturaAtualMesReferencia)
+                : null,
+              cartao.faturaAtualVencimento
+                ? `Vence ${formatarDiaMes(cartao.faturaAtualVencimento)}`
+                : 'Sem vencimento',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+
+            return (
+              <div key={cartao.id} className="invoice-card">
+                <div className="invoice-head">
+                  <div className="invoice-id">
+                    <span
+                      className="bank-badge"
+                      style={{ background: obterCorBanco(cartao.banco) }}
+                    >
+                      {obterSiglaBanco(cartao.banco, cartao.nome)}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="invoice-title">{cartao.nome}</div>
+                      <div className="invoice-sub">{subtituloFatura}</div>
+                    </div>
+                  </div>
+                  <div className="invoice-right">
+                    <span className={`invoice-status ${statusClasse}`}>
+                      {statusTexto}
+                    </span>
+                    <div className="invoice-val num">
+                      {brl(cartao.faturaAtualValor)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="card-limit-bar">
+                  <div
+                    className="card-limit-fill"
+                    style={{ width: `${Math.min(100, cartao.percentualUsado)}%` }}
+                  />
+                </div>
+
+                <div className="invoice-limit-meta num">
+                  <span>
+                    Usado {brlCompacto(cartao.comprometido)} (
+                    {Math.round(cartao.percentualUsado)}%)
+                  </span>
+                  <span>Disp. {brlCompacto(cartao.disponivel)}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Últimos Lançamentos */}
       <div className="section-head">

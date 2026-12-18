@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BottomSheet } from '@/componentes/BottomSheet';
+import {
+  agruparCategoriasMobile,
+  obterPrimeiraCategoriaId,
+} from '@/dominio/categoriasMobile';
 import { formatarBRL, obterHojeLocalISO, parseCentavos } from '@/dominio/formatacao';
 import type {
   DadosNovoLancamentoFila,
@@ -67,12 +71,17 @@ export const SheetLancamento: React.FC<SheetLancamentoProps> = ({
     return resumo.categorias.filter((c) => c.tipo === alvoTipo);
   }, [resumo.categorias, tipo]);
 
+  const gruposCategorias = useMemo(
+    () => agruparCategoriasMobile(categoriasFiltradas),
+    [categoriasFiltradas]
+  );
+
   const categoriaEfetiva = useMemo(() => {
     if (tipo === 'transferencia') return null;
     if (categoriaId && categoriasFiltradas.some((c) => c.id === categoriaId)) {
       return categoriaId;
     }
-    return categoriasFiltradas[0]?.id ?? null;
+    return obterPrimeiraCategoriaId(categoriasFiltradas);
   }, [tipo, categoriaId, categoriasFiltradas]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -278,11 +287,22 @@ export const SheetLancamento: React.FC<SheetLancamentoProps> = ({
               value={categoriaEfetiva ?? ''}
               onChange={(e) => setCategoriaId(e.target.value)}
             >
-              {categoriasFiltradas.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.icone} {cat.nome}
-                </option>
-              ))}
+              {gruposCategorias.map(({ pai, filhas }) =>
+                filhas.length === 0 ? (
+                  <option key={pai.id} value={pai.id}>
+                    {pai.nome}
+                  </option>
+                ) : (
+                  <optgroup key={pai.id} label={pai.nome}>
+                    <option value={pai.id}>{pai.nome} (geral)</option>
+                    {filhas.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        ↳ {f.nome}
+                      </option>
+                    ))}
+                  </optgroup>
+                )
+              )}
             </select>
           </div>
         )}

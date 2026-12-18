@@ -516,6 +516,109 @@ select {
   font-weight: 800;
 }
 
+/* ==================== CONTAS & CARTEIRA + FATURAS ABERTAS ==================== */
+.accounts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.accounts-grid .acc-chip {
+  min-width: 0;
+}
+
+.acc-val.negativo {
+  color: var(--bad);
+}
+
+.invoices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.invoice-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.invoice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.invoice-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.invoice-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.invoice-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 1px;
+}
+
+.invoice-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.invoice-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--card-color);
+  margin-top: 2px;
+}
+
+.invoice-status {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.invoice-status.aberta {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.invoice-status.fechada {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.invoice-status.paga {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.invoice-limit-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .card-limit-bar {
   height: 5px;
   border-radius: var(--radius-pill);
