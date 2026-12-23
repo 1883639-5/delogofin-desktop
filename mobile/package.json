@@ -1,6 +1,6 @@
 {
   "name": "delogofin-mobile",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "DelogoFin Mobile — App Android com Capacitor, React, TypeScript e sincronização via Google Drive",
   "private": true,
   "type": "module",

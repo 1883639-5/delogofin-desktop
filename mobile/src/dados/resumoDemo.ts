@@ -91,14 +91,14 @@ export const RESUMO_DEMO: ResumoMobile = {
     },
   ],
   categorias: [
-    { id: 'cat-moradia', parentId: null, nome: 'Moradia & Contas', tipo: 'despesa', icone: '🏠', cor: '#496478' },
-    { id: 'cat-alimentacao', parentId: null, nome: 'Alimentação', tipo: 'despesa', icone: '🛒', cor: '#1f8a6e' },
+    { id: 'cat-moradia', parentId: null, nome: 'Moradia & Contas', tipo: 'despesa', icone: 'home', cor: '#496478' },
+    { id: 'cat-alimentacao', parentId: null, nome: 'Alimentação', tipo: 'despesa', icone: 'utensils', cor: '#1f8a6e' },
     { id: 'cat-delivery', parentId: 'cat-alimentacao', nome: 'Delivery', tipo: 'despesa', icone: 'bike', cor: '#1f8a6e' },
-    { id: 'cat-transporte', parentId: null, nome: 'Transporte', tipo: 'despesa', icone: '🚗', cor: '#f4bf58' },
-    { id: 'cat-saude', parentId: null, nome: 'Saúde & Bem-estar', tipo: 'despesa', icone: '💊', cor: '#ff7a68' },
-    { id: 'cat-lazer', parentId: null, nome: 'Lazer & Assinaturas', tipo: 'despesa', icone: '🎬', cor: '#820AD1' },
-    { id: 'cat-salario', parentId: null, nome: 'Salário', tipo: 'receita', icone: '💼', cor: '#5ce0a0' },
-    { id: 'cat-extra', parentId: null, nome: 'Renda Extra', tipo: 'receita', icone: '✨', cor: '#19735b' },
+    { id: 'cat-transporte', parentId: null, nome: 'Transporte', tipo: 'despesa', icone: 'car', cor: '#f4bf58' },
+    { id: 'cat-saude', parentId: null, nome: 'Saúde & Bem-estar', tipo: 'despesa', icone: 'heart', cor: '#ff7a68' },
+    { id: 'cat-lazer', parentId: null, nome: 'Lazer & Assinaturas', tipo: 'despesa', icone: 'ticket', cor: '#820AD1' },
+    { id: 'cat-salario', parentId: null, nome: 'Salário', tipo: 'receita', icone: 'wallet', cor: '#5ce0a0' },
+    { id: 'cat-extra', parentId: null, nome: 'Renda Extra', tipo: 'receita', icone: 'sparkles', cor: '#19735b' },
   ],
   alertas: [
     {

@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BottomSheet } from '@/componentes/BottomSheet';
-import {
-  agruparCategoriasMobile,
-  obterPrimeiraCategoriaId,
-} from '@/dominio/categoriasMobile';
+import { SeletorCategoriaMobile } from '@/componentes/SeletorCategoriaMobile';
+import { obterPrimeiraCategoriaId } from '@/dominio/categoriasMobile';
 import { formatarBRL, obterHojeLocalISO, parseCentavos } from '@/dominio/formatacao';
 import type {
   DadosNovoLancamentoFila,
@@ -70,11 +68,6 @@ export const SheetLancamento: React.FC<SheetLancamentoProps> = ({
     const alvoTipo = tipo === 'receita' ? 'receita' : 'despesa';
     return resumo.categorias.filter((c) => c.tipo === alvoTipo);
   }, [resumo.categorias, tipo]);
-
-  const gruposCategorias = useMemo(
-    () => agruparCategoriasMobile(categoriasFiltradas),
-    [categoriasFiltradas]
-  );
 
   const categoriaEfetiva = useMemo(() => {
     if (tipo === 'transferencia') return null;
@@ -282,28 +275,13 @@ export const SheetLancamento: React.FC<SheetLancamentoProps> = ({
         {tipo !== 'transferencia' && (
           <div className="field">
             <label htmlFor="lan-categoria">Categoria</label>
-            <select
+            <SeletorCategoriaMobile
               id="lan-categoria"
-              value={categoriaEfetiva ?? ''}
-              onChange={(e) => setCategoriaId(e.target.value)}
-            >
-              {gruposCategorias.map(({ pai, filhas }) =>
-                filhas.length === 0 ? (
-                  <option key={pai.id} value={pai.id}>
-                    {pai.nome}
-                  </option>
-                ) : (
-                  <optgroup key={pai.id} label={pai.nome}>
-                    <option value={pai.id}>{pai.nome} (geral)</option>
-                    {filhas.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        ↳ {f.nome}
-                      </option>
-                    ))}
-                  </optgroup>
-                )
-              )}
-            </select>
+              categorias={categoriasFiltradas}
+              valor={categoriaEfetiva}
+              tipoTitulo={tipo === 'receita' ? 'receita' : 'despesa'}
+              onSelecionar={(id) => setCategoriaId(id)}
+            />
           </div>
         )}
 

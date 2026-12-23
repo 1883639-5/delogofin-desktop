@@ -1,7 +1,7 @@
 import { IconCheck, IconHistory } from '@/renderer/componentes/Icones';
 import { PainelAtualizacaoApp } from '@/renderer/componentes/PainelAtualizacaoApp';
 
-export const VERSAO_ATUAL_SISTEMA = '1.5.2';
+export const VERSAO_ATUAL_SISTEMA = '1.5.3';
 
 interface ItemChangelog {
   tipo: 'recurso' | 'melhoria' | 'correcao';
@@ -19,9 +19,29 @@ interface VersaoChangelog {
 
 const HISTORICO_VERSOES: readonly VersaoChangelog[] = [
   {
-    versao: 'v1.5.2',
+    versao: 'v1.5.3',
     data: 'Dezembro 2026',
     atual: true,
+    resumo:
+      'Novo seletor visual de categorias no Mobile e no Desktop com ícones coloridos, busca instantânea e subcategorias organizadas em chips.',
+    itens: [
+      {
+        tipo: 'melhoria',
+        titulo: 'Seletor visual de categorias no DelogoFin Mobile',
+        detalhe:
+          'Substituído o seletor padrão do sistema por um painel dedicado com busca, ícones SVG coloridos por categoria e subcategorias em grade de acesso rápido.',
+      },
+      {
+        tipo: 'melhoria',
+        titulo: 'Seletor visual de categorias no DelogoFin Desktop',
+        detalhe:
+          'Novo menu flutuante ao lançar ou editar lançamentos com ícones coloridos, busca sem acentos, chips de subcategorias e rótulos de classificação em português.',
+      },
+    ],
+  },
+  {
+    versao: 'v1.5.2',
+    data: 'Dezembro 2026',
     resumo:
       'Sincronização da fatura aberta real e hierarquia de categorias para o app Mobile, separação de Contas Bancárias & Carteira e Faturas Abertas no Início do celular, seletor de categorias limpo e atualização direta de APK pelo app.',
     itens: [

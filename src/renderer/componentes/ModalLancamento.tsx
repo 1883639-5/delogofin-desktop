@@ -11,7 +11,7 @@ import { formatarMoeda, formatarMoedaSemSimbolo, parsearCentavos } from '@/domin
 import { gerarCronogramaParcelas } from '@/dominio/parcelas';
 import { api } from '@/renderer/api';
 import { IconCheck, IconClose } from './Icones';
-import { OpcoesCategoriaSelect } from './OpcoesCategoriaSelect';
+import { SeletorCategoriaDesktop } from './SeletorCategoriaDesktop';
 
 export type ModoNovoLancamento =
   | 'despesa'
@@ -391,15 +391,16 @@ export function ModalNovoLancamento({
 
               <div className="field">
                 <label htmlFor="novo-cat">Categoria</label>
-                <select
+                <SeletorCategoriaDesktop
                   id="novo-cat"
-                  className="select"
-                  value={categoriaId}
-                  onChange={(e) => setCategoriaId(e.target.value)}
-                >
-                  <option value="">Escolher categoria / subcategoria</option>
-                  <OpcoesCategoriaSelect categorias={categoriasFiltradas} mostrarClassificacao />
-                </select>
+                  categorias={categoriasFiltradas}
+                  valor={categoriaId}
+                  placeholder="Escolher categoria / subcategoria"
+                  mostrarClassificacao
+                  permitirVazio
+                  rotuloVazio="Sem categoria"
+                  onChange={setCategoriaId}
+                />
               </div>
             </>
           )}
@@ -616,15 +617,16 @@ export function ModalEditarLancamento({
 
             <div className="field">
               <label htmlFor="ed-cat">Categoria</label>
-              <select
+              <SeletorCategoriaDesktop
                 id="ed-cat"
-                className="select"
-                value={categoriaId}
-                onChange={(e) => setCategoriaId(e.target.value)}
-              >
-                <option value="">Sem categoria</option>
-                <OpcoesCategoriaSelect categorias={categoriasCompativeis} />
-              </select>
+                categorias={categoriasCompativeis}
+                valor={categoriaId}
+                placeholder="Sem categoria"
+                mostrarClassificacao
+                permitirVazio
+                rotuloVazio="Sem categoria"
+                onChange={setCategoriaId}
+              />
             </div>
           </div>
 
